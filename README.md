@@ -21,7 +21,7 @@ and disables itself with one message if there is none: `C_SkillInfo` on
 Forever, or the classic skill-line functions (`GetNumSkillLines`,
 `GetSkillLineInfo`) on clients such as WoW Classic Era and Anniversary.
 
-On those classic clients (for testing; the release targets Forever), a skill
+Releases are also uploaded for WoW Classic Era 1.15.9. On those classic clients, a skill
 is known by its name. WSK finds the groups by their English header names, or
 in any language from your own client: the weapon group by its Defense line,
 Languages by the languages you speak, Class Skills by your spellbook's tab
@@ -82,7 +82,7 @@ with WSK. It gives all Dyre's AddOns one layout mode and one settings home:
   only out of combat.
 - With Dyre's Toolkit 2.10.0 or newer, WSK's settings are part of your Dyre's
   Toolkit profile: the tracked skills, the box's place, shown state and view,
-  and both opacities. On the Toolkit's settings page, copy them from another
+  both opacities, and the box width. On the Toolkit's settings page, copy them from another
   character or the Defaults, or export and import them as one line of text.
   They apply at once, with no reload. The lock stays per character, because it
   follows the Toolkit's lock.

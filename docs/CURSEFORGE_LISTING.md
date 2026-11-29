@@ -21,7 +21,7 @@ tested.
 
 ## Summary
 
-Track up to six weapon skills and six professions or other skills with on-screen progress bars that turn green when you hit the cap, for World of Warcraft: Forever.
+Shows the weapon skills and professions you're leveling as bars on your screen, and turns each one green when it hits the cap. For WoW: Forever and Classic Era.
 
 ## Description
 
@@ -32,29 +32,38 @@ Per-file changelogs need no manual text: each CI upload uses the version's
 `CHANGELOG.md` section, through `release-notes.md`.
 
 ```markdown
-**Weapon Skills Forever** keeps the skills you are leveling on screen. Weapon skills and professions are normally tucked away on the Skills tab of the Character window; WSK shows them as bars in a small, movable box, so you know the moment a skill is capped and it is time to switch weapons.
+I got tired of opening the Character window every few pulls to see if my staff skill had capped yet. Weapon skills and professions live on the Skills tab, where you never see them while you play. Weapon Skills Forever puts the ones you care about in a small box on your screen. You can see at a glance which skills are capped, so you know when it's time to switch weapons.
 
-### Features
-- A gold-bordered box with a bar for each tracked skill, from 0 to its current cap, filled to your rank.
-- Bar colors: **red** more than 5 below the cap, **yellow** within 5, **green** at the cap.
-- Track up to six weapon skills and six other skills, such as professions; a sword or book icon on the box switches between them.
-- Choose skills from the gear button or `/wsk config`. Skills are grouped as on the Skills tab; **+** and **−** open and close a group, on the Skills tab too.
-- Drag the box anywhere after `/dyre unlock` (or `/wsk unlock`). Set **Background opacity** (default 50%), **Skill rows opacity** (default 90%), and **Box width** (200 to 400 pixels, default 220) on the settings page. The position and your choices are saved per character.
-- Bonuses such as racial weapon bonuses are shown in green but do not count toward the cap, matching the Skills tab.
-
-### Dyre's Toolkit
-The CurseForge app installs Dyre's Toolkit with it: one layout mode (`/dyre unlock`) that snaps the box to other Dyre's AddOns' frames and to a grid, a minimap menu, and one settings home for all Dyre's AddOns. WSK still works without it.
+### What you get
+- **A bar for each skill you track.** Each bar runs from 0 to the skill's current cap, fills up to your rank, and shows the numbers.
+- **Cap colors.** A bar is red when it has more than 5 points to go, yellow when it's within 5, and green when it's capped.
+- **Weapons and professions in one box.** Track up to six weapon skills and six other skills, like professions, First Aid, Cooking, or Fishing. Click the sword or book icon on the box to switch between them.
+- **Skill picker.** Click the gear on the box, or type `/wsk config`, and tick the skills you want. The groups match the Skills tab, and the plus and minus buttons on the headers work the same way.
+- **Racial bonuses.** A bonus shows in green, for example `297 (+5) / 300`. It doesn't count toward the cap, so a bar turns green only when your own rank can't go any higher, just like on Blizzard's Skills tab.
+- **Size and opacity.** Drag the box wherever you like. The settings page has sliders for the background opacity, the skill rows' opacity, and the box width (200 to 400 pixels), and a small gold mark on each slider shows its default.
+- **Combat.** The game hides skill values in combat, so the box keeps the last numbers it saw and catches up when the game shows them again.
+- **Per character.** Each character keeps its own skills, box position, and settings.
 
 ### Commands
-- `/wsk` (or `/wsk options`) opens the AddOn settings page (Options > AddOns, under Dyre's AddOns with Dyre's Toolkit). `/wsk config` opens the setup panel.
-- `/wsk show` and `/wsk hide` show or hide the box. `/wsk help` lists the commands.
-- `/weaponskills` works the same as `/wsk`, in case another AddOn uses `/wsk`.
-- `/wsk lock`, `/wsk unlock`, and `/wsk reset` control the box position (with Dyre's Toolkit, lock and unlock apply to every Dyre's AddOn).
+- `/wsk` opens the settings page, and `/wsk config` opens the skill picker.
+- `/wsk show` and `/wsk hide` show or hide the box.
+- `/wsk lock`, `/wsk unlock`, and `/wsk reset` control the box's position.
+- `/wsk help` lists every command.
+- `/weaponskills` works the same as `/wsk`, in case another AddOn already uses `/wsk`.
+
+### Dyre's Toolkit
+The CurseForge app installs Dyre's Toolkit along with Weapon Skills Forever. The Toolkit puts the settings for all my AddOns in one place under Dyre's AddOns and adds a minimap menu. It also gives them one shared layout mode. Type `/dyre unlock` and drag the box, and it snaps next to the frames of my other AddOns, or to a grid if you turn that on. Type `/dyre lock` when you're done.
+
+With Dyre's Toolkit 2.10.0 or newer, your Weapon Skills Forever settings are part of your Toolkit profile, so you can copy them from another character or export and import them as one line of text. With 2.14.0 or newer, you can turn off the welcome message at login, and problems still show in chat. Weapon Skills Forever also works without the Toolkit.
 
 ### Compatibility
-For World of Warcraft: Forever 1.60.1 (tested on build 70450). If a client update removes the skill API it needs, WSK disables itself with one chat message.
+Weapon Skills Forever is for World of Warcraft: Forever 1.60.1, tested on build 70450, and it also runs on WoW Classic Era 1.15.9. If a game update ever removes the skill information it reads, it turns itself off and tells you once in chat.
 
-WowUp users (2.24.0 or later): install from the repository URL; GitHub releases carry the Forever metadata WowUp needs.
+WowUp 2.24.0 or later can install it from the repository URL. The GitHub releases carry the Forever metadata that WowUp needs.
 
-Source, issues, and license (MIT): https://github.com/jbedworth/WeaponSkillsForever
+Questions, ideas, or bugs? Tell me in the comments, or open an issue at https://github.com/jbedworth/WeaponSkillsForever/issues.
+
+Dyre's AddOns are free. If you enjoy them, you can support them on Ko-fi: https://ko-fi.com/dyre_janelle
+
+The source code is at https://github.com/jbedworth/WeaponSkillsForever (MIT).
 ```
