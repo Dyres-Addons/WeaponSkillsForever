@@ -172,7 +172,7 @@ alerts, account-wide profiles, or other features without agreement.
   Professions, Warrior, Rogue, Hunter.
 - WSK ships no texture files. Use built-in client textures and code-created
   color textures only; add no runtime assets without agreement.
-- Git origin: git@github.com:jbedworth/WeaponSkillsForever.git. Inspect Git
+- Git origin: git@github.com:Dyres-Addons/WeaponSkillsForever.git. Inspect Git
   state before acting and preserve user work. Text is LF under .gitattributes.
 
 ## Client and API verification

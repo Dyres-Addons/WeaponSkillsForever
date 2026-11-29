@@ -15,8 +15,8 @@ tested.
 | Additional categories | Professions, Warrior, Rogue, Hunter (CurseForge allows up to 4; unrelated ones can send the project back for changes). |
 | Author shown | Dyre, set through the CurseForge account's username |
 | License | MIT License |
-| Source | https://github.com/jbedworth/WeaponSkillsForever |
-| Issues | https://github.com/jbedworth/WeaponSkillsForever/issues |
+| Source | https://github.com/Dyres-Addons/WeaponSkillsForever |
+| Issues | https://github.com/Dyres-Addons/WeaponSkillsForever/issues |
 | Donation | Ko-fi, https://ko-fi.com/dyre_janelle (the project's Donation field) |
 
 ## Summary
@@ -61,9 +61,9 @@ Weapon Skills Forever is for World of Warcraft: Forever 1.60.1, tested on build 
 
 WowUp 2.24.0 or later can install it from the repository URL. The GitHub releases carry the Forever metadata that WowUp needs.
 
-Questions, ideas, or bugs? Tell me in the comments, or open an issue at https://github.com/jbedworth/WeaponSkillsForever/issues.
+Questions, ideas, or bugs? Tell me in the comments, or open an issue at https://github.com/Dyres-Addons/WeaponSkillsForever/issues.
 
 Dyre's AddOns are free. If you enjoy them, you can support them on Ko-fi: https://ko-fi.com/dyre_janelle
 
-The source code is at https://github.com/jbedworth/WeaponSkillsForever (MIT).
+The source code is at https://github.com/Dyres-Addons/WeaponSkillsForever (MIT).
 ```
