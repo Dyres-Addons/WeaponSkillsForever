@@ -19,4 +19,4 @@ Use these files for project pages and distribution branding. Keep this directory
 out of the runtime release ZIP; the TOC and box use built-in client icons.
 
 This artwork is covered by the repository's MIT License. Copyright (c) 2026
-John Bedworth. Include the applicable license notice with distributed copies.
+Dyre. Include the applicable license notice with distributed copies.

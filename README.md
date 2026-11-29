@@ -161,4 +161,4 @@ Dyre's AddOns are free. If you enjoy them, you can support them on Ko-fi: https:
 
 ## License
 
-Code uses the [MIT License](LICENSE). Copyright (c) 2026 John Bedworth.
+Code uses the [MIT License](LICENSE). Copyright (c) 2026 Dyre.
