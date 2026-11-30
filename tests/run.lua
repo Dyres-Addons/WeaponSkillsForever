@@ -455,7 +455,11 @@ local function fixture(options)
             env.UnitClass = function() return "Warrior" end
             env.time = function() return 1000 end
             env.StaticPopupDialogs = {}
-            local tkns = {InitializeSettings = function() end, InitializeMinimap = function() end}
+            -- Only Core.lua and Profiles.lua load, so the parts of the toolkit's
+            -- own page that Core.lua builds at PLAYER_LOGIN (2.16.0 and later:
+            -- HomeCategory from Settings.lua, then a settings link) are stubs.
+            local tkns = {InitializeSettings = function() end, InitializeMinimap = function() end,
+                          HomeCategory = function() end}
             for _, file in ipairs({"Core.lua", "Profiles.lua"}) do
                 local chunk = loadfile(TOOLKIT_DIR .. file)
                 assert(chunk, "toolkit file " .. TOOLKIT_DIR .. file)
@@ -467,6 +471,8 @@ local function fixture(options)
             toolkit.ProfileParts = env.DyresToolkit.ProfileParts
             state.realToolkit = env.DyresToolkit
             env.DyresToolkitDB = options.toolkitDB
+            -- Core.lua's login code calls its own table's AddSettingsLink (Settings.lua).
+            state.realToolkit.AddSettingsLink = state.realToolkit.AddSettingsLink or function() end
         end
         env.DyresToolkit = toolkit
     end
