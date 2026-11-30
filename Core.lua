@@ -121,7 +121,7 @@ function WSK.SanitizeDB(db)
     return db
 end
 
--- The skill box's width in pixels (John, 2026-11-21: "allow setting the
+-- The skill box's width in pixels (Dyre, 2026-11-21: "allow setting the
 -- max-width of the box"). The default is the width before 1.4.0. The minimum
 -- keeps the title and its two icons on one line; names and values truncate,
 -- and the empty hint wraps, inside the box.
@@ -345,7 +345,7 @@ for index, alias in ipairs(SLASH_ALIASES) do
 end
 SlashCmdList[SLASH_KEY] = function(message) WSK.HandleCommand(message) end
 
--- Dyre's Toolkit profile (Toolkit 2.10.0; John, 2026-11-15): the toolkit keeps
+-- Dyre's Toolkit profile (Toolkit 2.10.0; Dyre, 2026-11-15): the toolkit keeps
 -- a copy of these settings per character, so a player can copy them from
 -- another character, or export and import them. The live settings stay in
 -- WeaponSkillsForeverDB. Registered after the saved settings load and before

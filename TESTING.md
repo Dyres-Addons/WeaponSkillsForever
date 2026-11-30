@@ -154,7 +154,7 @@ report their real type through `type()`, as in client, and raise an error on
 any compare, arithmetic, concatenation, length, index, or `tostring`. A
 boolean test on a secret cannot be made to fail in Lua 5.1, so mocks do not
 prove that rule; code checks `IsSecret` before every use instead. Run against
-0.1.0-beta, the secret-modifier test fails at `BarText`, as John's
+0.1.0-beta, the secret-modifier test fails at `BarText`, as Dyre's
 BugGrabber report from the client did.
 
 ## In-client checklist

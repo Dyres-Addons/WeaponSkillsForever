@@ -19,7 +19,7 @@ normally visible only on the Skills tab of the Character window.
   and header icons stay at full opacity. Saved values are rounded and clamped
   on load. The Settings panel's Defaults button resets the opacities and
   the box width only.
-- Box width (John, 2026-11-21: "allow setting the max-width of the box
+- Box width (Dyre, 2026-11-21: "allow setting the max-width of the box
   on-screen"): `boxWidth`, a "Box width" `MinimalSliderTemplate` slider under
   a "Size" heading, 200 to 400 pixels in steps of 10, default 220 (the width
   before 1.4.0); rounded and clamped on load (`WSK.ClampWidth`). The box
@@ -29,7 +29,7 @@ normally visible only on the Skills tab of the Character window.
   one line, cut with "..." (`SetWordWrap(false)` and a width); the title
   stops before the view icon; the empty hint wraps, and the box grows to its
   `GetStringHeight`. 200 keeps the title and both icons on one line.
-- Default marks (John, 2026-11-21: "set notches on the sliders default
+- Default marks (Dyre, 2026-11-21: "set notches on the sliders default
   values"): each slider has a gold mark (2 by 12, BORDER layer) at its
   default, placed as Dyre's Toolkit's (Widgets.lua `PlaceTick`): half the
   thumb width plus the default's fraction of the width less the thumb, from
@@ -100,9 +100,9 @@ across AddOns and to the grid, a minimap menu, and one settings home.
   lines, and top-level page, as before, plus one login line naming CurseForge
   as the place to install the toolkit.
 
-### Dyre's Toolkit profile (built; John, 2026-11-15 and 2026-11-17)
+### Dyre's Toolkit profile (built; Dyre, 2026-11-15 and 2026-11-17)
 
-John: "start working on the global "all Dyre addons settings" syncing with
+Dyre: "start working on the global "all Dyre addons settings" syncing with
 DT's profile, so there is one place to go to persist your profile." The
 Toolkit (2.10.0, `Profiles.lua`, docs/PROFILES.md) owns one profile per
 character, its UI (on the Toolkit's page only), and the export line; WSK keeps
@@ -119,7 +119,7 @@ switching, no account table.
   skill the character lacks is pruned at the next `SKILL_LINES_CHANGED`),
   `shown`, `position` (the box's place), `view`, `backgroundAlpha`,
   `contentAlpha`, `boxWidth`.
-- Welcome messages (John, 2026-11-23: "toggle off our welcome messages unless
+- Welcome messages (Dyre, 2026-11-23: "toggle off our welcome messages unless
   there is an error/problem", "A: one Toolkit switch"): Dyre's Toolkit
   2.14.0's "Welcome messages at login" (`DyresToolkit.ShowWelcome()`). When
   it returns false, the banner and the ready hint are skipped; every problem
