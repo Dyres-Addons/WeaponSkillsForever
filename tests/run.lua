@@ -1739,6 +1739,24 @@ test("a copy from another character changes the settings live and keeps locked",
     near(trackedRows(state)[1].alpha, 0.6)
     equal(state.settings.opacity[1].label.text, "Background opacity: 20%", "the open page reads them again")
 end)
+test("Copy layout from moves the box and sets its width, and leaves the rest", function()
+    local position = {point = "CENTER", relativePoint = "BOTTOMLEFT", x = 320, y = 256}
+    local state = fixture({toolkit = true, profiles = true, db = {tracked = {43}, backgroundAlpha = 0.3},
+        toolkitDB = otherCharacter({tracked = {333}, view = "other", backgroundAlpha = 0.2,
+            boxWidth = 300, position = position})})
+    if type(state.profile.CopyLayoutFrom) ~= "function" then
+        return -- the toolkit copy in tests/toolkit predates 2.26.0
+    end
+    local ok, reload = state.profile:CopyLayoutFrom(OTHER)
+    equal(ok, true)
+    same(reload, {}, "applied live, no reload")
+    same(state.wsk.db.position, position, "the box's place is copied")
+    equal(state.wsk.db.boxWidth, 300, "the box's width is copied")
+    same(state.wsk.db.tracked, {43}, "the skills stay")
+    equal(state.wsk.db.view, "weapons", "the view stays")
+    near(state.wsk.db.backgroundAlpha, 0.3, "opacity stays")
+    same(state.tracker.points[#state.tracker.points], {"CENTER", state.env.UIParent, "BOTTOMLEFT", 320, 256})
+end)
 test("a copied profile can hide the box live", function()
     local state = fixture({toolkit = true, profiles = true,
         toolkitDB = otherCharacter({shown = false})})

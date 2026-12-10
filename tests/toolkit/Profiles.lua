@@ -45,6 +45,25 @@ local DyresToolkit = ns.toolkit
 -- in combat. The account-wide settings (lock, grid, snap, minimap) are not in
 -- a profile (Dyre: "they are user-centric, not per character").
 --
+-- Named profiles (2.19.0; Dyre, 2026-11-27: "most of the Dyre's settings
+-- are applicable across characters, especially the positioning of
+-- everything", then "let users create a new profile they can name, and
+-- select which profile they use"). This changes the 2.10.0 rule "no
+-- switching and no shared profile". Account-wide, DyresToolkitDB.named =
+-- {[name] = {parts, seen, by}}. A character's entry.use names the profile it
+-- uses; nil (or a deleted name) means its own profile, entry.parts. The
+-- active profile gets every Snapshot (registration, copy, import, logout),
+-- so on a named profile the last character to log out wins; the character's
+-- own parts are left as they were and come back when it selects its own
+-- profile again. As each AddOn registers, a character on a named profile
+-- loads that profile's part (it wins over a waiting pending part). New
+-- makes a named profile from the settings in use now and selects it (no
+-- settings change). Selecting a profile applies it live (Apply: all or
+-- nothing, refresh, reload popup only where needed). Delete removes a named
+-- profile; this character goes back to its own, the others at their next
+-- login. A 2.19.0 test build's DyresToolkitDB.shared becomes the profile
+-- "Shared".
+--
 -- Export format: DYRE2:profile:<data>:<checksum>, one line of printable
 -- ASCII with no "|" (an edit box reads "|" as an escape code) and no ":"
 -- inside the data. Data: "{" key value ... "}" for a table, "S<text>;" for a
@@ -62,6 +81,9 @@ local MAX_ITEMS = 20000
 local SAFE = "[%w_%.%-]"
 
 DyresToolkit.PROFILE_DEFAULTS = DEFAULTS
+-- "Copy layout from" (2.26.0): RegisterProfilePart takes `layout`, a list of
+-- paths (lists of keys) to a part's other layout values. Widgets need none.
+DyresToolkit.PROFILE_LAYOUT_VERSION = 1
 
 local function IsSecret(value)
     return type(issecretvalue) == "function" and issecretvalue(value) == true
@@ -71,16 +93,120 @@ local function Readable(value)
     return type(value) == "string" and not IsSecret(value) and value ~= ""
 end
 
--- "Name - Realm", or nil while the client cannot say.
+-- The character's profile key: "First Last" on WoW: Forever, "Name - Realm"
+-- on Classic Era, or nil while the client cannot say the name.
+--
+-- Dyre, 2026-12-09: "Every character has 2 names, a first name and a last
+-- name. Everyone on the same ruleset is on one server, there are no longer
+-- any such things as realms ... make sure every name either takes
+-- first-name + last-name (forever), or name + realm (classic)." On Forever
+-- UnitName("player")'s second value is the surname; on Classic Era it is nil
+-- for your own character. So a readable second value gives "First Last";
+-- else "Name - Realm" (GetRealmName(), else GetNormalizedRealmName()).
+--
+-- Older keys on Forever were "Name - <ruleset realm>", "Name" (no realm
+-- readable), or "Name - Surname" (2.16.0), so every "Dyre" shared one key or
+-- split oddly (Dyre's Priest "Dyre" and Paladin "Dyre - <realm>",
+-- 2026-12-09). The first time the "First Last" key is made, this
+-- character's old entry moves to it: the one this character pinned
+-- (DyresToolkitCharDB.profileKey), and the name-only, name-realm, and
+-- name-surname keys, each only when its class is this character's, newest
+-- first. An old entry of another class stays for the character it belongs
+-- to. The key is pinned per character, so it never changes after that.
+local function SavedProfiles()
+    if type(ns.db) ~= "table" then
+        return nil
+    end
+    ns.db.profiles = type(ns.db.profiles) == "table" and ns.db.profiles or {}
+    return ns.db.profiles
+end
+
+local function RealmName()
+    for _, read in ipairs({rawget(_G, "GetRealmName"), rawget(_G, "GetNormalizedRealmName")}) do
+        if type(read) == "function" then
+            local realm = read()
+            if Readable(realm) then
+                return realm
+            end
+        end
+    end
+    return nil
+end
+
+local function PlayerClass()
+    if type(UnitClass) ~= "function" then
+        return nil
+    end
+    local class = UnitClass("player")
+    return Readable(class) and class or nil
+end
+
+local function CharDB()
+    local db = rawget(_G, "DyresToolkitCharDB")
+    return type(db) == "table" and db or nil
+end
+
+-- Moves this character's old entries into `key` (see above).
+local function AdoptOldKeys(key, olds, profiles, class)
+    if type(profiles) ~= "table" then
+        return
+    end
+    for _, old in ipairs(olds) do
+        local entry = old ~= key and profiles[old]
+        if type(entry) == "table" and (class == nil or entry.class == nil or entry.class == class) then
+            local kept = profiles[key]
+            if type(kept) ~= "table" or (tonumber(entry.seen) or 0) > (tonumber(kept.seen) or 0) then
+                profiles[key] = entry
+            end
+            profiles[old] = nil
+        end
+    end
+end
+
 function ns.CharacterKey()
-    if type(UnitName) ~= "function" or type(GetRealmName) ~= "function" then
+    local char = CharDB()
+    local pinned = char and type(char.profileKey) == "string" and char.profileKey ~= "" and char.profileKey or nil
+    if type(UnitName) ~= "function" then
+        return pinned
+    end
+    local name, second = UnitName("player")
+    if not Readable(name) then
+        return pinned
+    end
+    if Readable(second) then
+        -- WoW: Forever: first name and last name.
+        local key = name .. " " .. second
+        if pinned ~= key then
+            local olds = {}
+            if pinned then
+                olds[#olds + 1] = pinned
+            end
+            local realm = RealmName()
+            if realm then
+                olds[#olds + 1] = name .. " - " .. realm
+            end
+            olds[#olds + 1] = name .. " - " .. second
+            olds[#olds + 1] = name
+            AdoptOldKeys(key, olds, SavedProfiles(), PlayerClass())
+            if char then
+                char.profileKey = key
+            end
+        end
+        return key
+    end
+    if pinned then
+        return pinned
+    end
+    -- Classic Era: name and realm.
+    local realm = RealmName()
+    if not realm then
         return nil
     end
-    local name, realm = UnitName("player"), GetRealmName()
-    if not Readable(name) or not Readable(realm) then
-        return nil
+    local key = name .. " - " .. realm
+    if char then
+        char.profileKey = key
     end
-    return name .. " - " .. realm
+    return key
 end
 
 local function Copy(value, skip, depth)
@@ -276,6 +402,33 @@ local function SkipSet(list)
     return set
 end
 
+local NAME_MAX = 32
+local SHARED_NAME = "Shared"
+
+-- The account-wide named profiles, repaired; a 2.19.0 test build's single
+-- shared profile becomes "Shared".
+local function Named()
+    if type(ns.db.named) ~= "table" then
+        ns.db.named = {}
+    end
+    local named = ns.db.named
+    local old = ns.db.shared
+    if type(old) == "table" then
+        if type(named[SHARED_NAME]) ~= "table" and type(old.parts) == "table" then
+            named[SHARED_NAME] = {parts = old.parts, seen = old.seen, by = old.by}
+        end
+        ns.db.shared = nil
+    end
+    for name, profile in pairs(named) do
+        if type(name) ~= "string" or type(profile) ~= "table" then
+            named[name] = nil
+        elseif type(profile.parts) ~= "table" then
+            profile.parts = {}
+        end
+    end
+    return named
+end
+
 local function Store()
     if type(ns.db.profiles) ~= "table" then
         ns.db.profiles = {}
@@ -382,17 +535,64 @@ function Profile:Key()
     return ns.CharacterKey()
 end
 
--- Copies every loaded part (and keeps the others) into this character's entry.
+-- The named profile an entry uses, or nil for its own (a 2.19.0 test
+-- build's shared = true means "Shared"; a deleted name is dropped).
+local function ActiveName(entry)
+    if type(entry) ~= "table" then
+        return nil
+    end
+    local named = Named()
+    if entry.shared == true then
+        entry.shared = nil
+        if type(named[SHARED_NAME]) == "table" and entry.use == nil then
+            entry.use = SHARED_NAME
+        end
+    end
+    if type(entry.use) ~= "string" or type(named[entry.use]) ~= "table" then
+        entry.use = nil
+        return nil
+    end
+    return entry.use
+end
+
+-- Where the settings in use are kept: the named profile, else the entry's own.
+local function ActiveParts(entry)
+    local name = ActiveName(entry)
+    return name and Named()[name].parts or entry.parts
+end
+
+-- Copies every loaded part (and keeps the others) into the profile in use.
 function Profile:Snapshot()
-    local entry = Entry(ns.CharacterKey(), true)
+    local key = ns.CharacterKey()
+    local entry = Entry(key, true)
     if not entry then
         return
     end
+    local target = ActiveParts(entry)
     for _, part in ipairs(order) do
-        entry.parts[part.spec.addon] = PartSettings(part)
+        target[part.spec.addon] = PartSettings(part)
     end
     entry.class = ClassName() or entry.class
     entry.seen = Now()
+    local name = ActiveName(entry)
+    if name then
+        Named()[name].seen, Named()[name].by = entry.seen, key
+    end
+end
+
+-- The named profile this character uses, or nil for its own.
+function Profile:Active()
+    return ActiveName(Entry(ns.CharacterKey()))
+end
+
+-- The named profiles, by name.
+function Profile:Names()
+    local list = {}
+    for name in pairs(Named()) do
+        list[#list + 1] = name
+    end
+    table.sort(list)
+    return list
 end
 
 -- The other characters with a saved profile, by name.
@@ -411,6 +611,9 @@ end
 function Profile:Label(key)
     if key == DEFAULTS then
         return "Defaults (a clean slate)"
+    end
+    if type(key) == "string" and key:sub(1, 1) == "\2" then
+        return key:sub(2) .. " (profile)"
     end
     local entry = Store()[key]
     if type(entry) == "table" and Readable(entry.class) then
@@ -466,17 +669,18 @@ function Profile:Apply(sources)
         WriteInPlace(item.part.spec.current(), item.settings, item.part.skip)
     end
     -- AddOns not loaded on this character: their parts wait for their next load.
+    local target = ActiveParts(entry)
     if defaults then
-        for addon in pairs(entry.parts) do
+        for addon in pairs(target) do
             if not parts[addon] then
-                entry.parts[addon] = nil
+                target[addon] = nil
                 entry.pending[addon] = {}
             end
         end
     else
         for addon, settings in pairs(sources) do
             if not parts[addon] then
-                entry.parts[addon] = Copy(settings)
+                target[addon] = Copy(settings)
                 entry.pending[addon] = Copy(settings)
             end
         end
@@ -493,9 +697,20 @@ function Profile:Apply(sources)
     return true, reload
 end
 
+-- A named profile's key in the "Copy settings from" list.
+local NAMED_KEY = "\2"
+ns.PROFILE_NAMED_KEY = NAMED_KEY
+
 function Profile:CopyFrom(key)
     if key == DEFAULTS then
         return self:Apply(DEFAULTS)
+    end
+    if type(key) == "string" and key:sub(1, 1) == NAMED_KEY then
+        local profile = Named()[key:sub(2)]
+        if type(profile) ~= "table" or next(profile.parts) == nil then
+            return nil, "That profile is empty or gone."
+        end
+        return self:Apply(Copy(profile.parts))
     end
     local entry = key ~= ns.CharacterKey() and Entry(key) or nil
     if not entry or next(entry.parts) == nil then
@@ -504,10 +719,299 @@ function Profile:CopyFrom(key)
     return self:Apply(Copy(entry.parts))
 end
 
+-- Layout only (unreleased, 2.26.0; Dyre, 2026-12-08: "on the profiles
+-- section of the toolkit, have an option to just copy the layout/positioning
+-- and sizes of our objects, so users can share layouts but configure the rest
+-- of their stuff tuned to each class"; grow direction too: "yes, include
+-- it"). A part's layout is every value at its layout paths:
+-- - each of its AddOn's Toolkit widgets, found by the widget's store inside
+--   the part's live table (by identity, at most LAYOUT_DEPTH tables deep):
+--   its place, every size but opacity, and its orientation;
+-- - the part's own `layout` list from RegisterProfilePart: paths (lists of
+--   keys) to anything else, such as frames placed with RegisterMovable.
+-- Copying writes those values from the source into a copy of this
+-- character's settings, then applies it as Apply does (repaired by the
+-- owner, all or nothing, in place, refreshed). A path missing in the source
+-- removes the value here, so the frame goes to its default.
+local LAYOUT_DEPTH = 6
+local LAYOUT_SKIP = {opacity = true}
+
+local function FindPath(root, target, depth, seen)
+    if root == target then
+        return {}
+    end
+    if depth <= 0 or seen[root] then
+        return nil
+    end
+    seen[root] = true
+    for key, value in pairs(root) do
+        if type(value) == "table" and (type(key) == "string" or type(key) == "number") then
+            local below = FindPath(value, target, depth - 1, seen)
+            if below then
+                table.insert(below, 1, key)
+                return below
+            end
+        end
+    end
+end
+
+local function GetPath(root, path)
+    local node = root
+    for _, key in ipairs(path) do
+        if type(node) ~= "table" then
+            return nil
+        end
+        node = node[key]
+    end
+    return node
+end
+
+local function SetPath(root, path, value)
+    local node = root
+    for index = 1, #path - 1 do
+        local key = path[index]
+        if type(node[key]) ~= "table" then
+            if value == nil then
+                return
+            end
+            node[key] = {}
+        end
+        node = node[key]
+    end
+    node[path[#path]] = value
+end
+
+local function ValidPath(path)
+    if type(path) ~= "table" or #path == 0 or #path > LAYOUT_DEPTH + 2 then
+        return false
+    end
+    for _, key in ipairs(path) do
+        if type(key) ~= "string" and type(key) ~= "number" then
+            return false
+        end
+    end
+    return true
+end
+
+-- The layout paths of a loaded part, each once.
+function ns.LayoutPaths(part)
+    local list, seen = {}, {}
+    local function Add(path)
+        if not ValidPath(path) then
+            return
+        end
+        local id = {}
+        for index, key in ipairs(path) do
+            id[index] = type(key) .. ":" .. tostring(key)
+        end
+        id = table.concat(id, "\1")
+        if ValidPath(path) and not seen[id] and not part.skip[path[1]] then
+            seen[id] = true
+            list[#list + 1] = path
+        end
+    end
+    local current = part.spec.current()
+    if type(current) ~= "table" then
+        return list
+    end
+    if type(DyresToolkit.Widgets) == "function" then
+        for _, widget in ipairs(DyresToolkit.Widgets(part.spec.addon)) do
+            local dyre = widget.dyre
+            local base = dyre and type(dyre.store) == "table" and FindPath(current, dyre.store, LAYOUT_DEPTH, {})
+            if base then
+                local function Under(key)
+                    local path = {}
+                    for index, step in ipairs(base) do
+                        path[index] = step
+                    end
+                    path[#path + 1] = key
+                    Add(path)
+                end
+                Under(dyre.keys.position)
+                for _, name in ipairs(dyre.sizes.order or {}) do
+                    if not LAYOUT_SKIP[name] and dyre.keys[name] then
+                        Under(dyre.keys[name])
+                    end
+                end
+                Under("orientation")
+            end
+        end
+    end
+    for _, path in ipairs(type(part.spec.layout) == "table" and part.spec.layout or {}) do
+        Add(path)
+    end
+    return list
+end
+
+-- sources: AddOn folders to settings, or DEFAULTS. Gives what Apply gives,
+-- or nil and why.
+function Profile:ApplyLayout(sources)
+    if InCombat() then
+        return nil, "Frames move out of combat."
+    end
+    local defaults = sources == DEFAULTS
+    local merged, any = {}, false
+    -- What the copy changes, said in chat (Dyre, 2026-12-09: "the DoT
+    -- trackers were in their default locations and/or unchanged (I can't
+    -- tell)"): each AddOn's title and how many values differ.
+    local changed = {}
+    for _, part in ipairs(order) do
+        local paths = ns.LayoutPaths(part)
+        local from
+        if defaults then
+            local ok, result = pcall(part.spec.sanitize, {})
+            from = ok and type(result) == "table" and result or nil
+        else
+            from = type(sources[part.spec.addon]) == "table" and sources[part.spec.addon] or nil
+        end
+        if #paths > 0 and from then
+            local fresh = PartSettings(part)
+            local count = 0
+            for _, path in ipairs(paths) do
+                local value = Copy(GetPath(from, path))
+                if not ns.SameValue(GetPath(fresh, path), value) then
+                    count = count + 1
+                end
+                SetPath(fresh, path, value)
+            end
+            merged[part.spec.addon] = fresh
+            any = true
+            if count > 0 then
+                changed[#changed + 1] = Title(part) .. " " .. count
+            end
+        end
+    end
+    if not any then
+        return nil, "There is no layout to copy from that choice."
+    end
+    ns.lastLayoutChanges = #changed > 0 and table.concat(changed, ", ") or "nothing differed"
+    return self:Apply(merged)
+end
+
+-- Deep equality of saved values (tables by content).
+function ns.SameValue(a, b)
+    if type(a) ~= "table" or type(b) ~= "table" then
+        return a == b
+    end
+    for key, value in pairs(a) do
+        if not ns.SameValue(value, b[key]) then
+            return false
+        end
+    end
+    for key in pairs(b) do
+        if a[key] == nil then
+            return false
+        end
+    end
+    return true
+end
+
+function Profile:CopyLayoutFrom(key)
+    if key == DEFAULTS then
+        return self:ApplyLayout(DEFAULTS)
+    end
+    if type(key) == "string" and key:sub(1, 1) == NAMED_KEY then
+        local profile = Named()[key:sub(2)]
+        if type(profile) ~= "table" or next(profile.parts) == nil then
+            return nil, "That profile is empty or gone."
+        end
+        return self:ApplyLayout(Copy(profile.parts))
+    end
+    local entry = key ~= ns.CharacterKey() and Entry(key) or nil
+    if not entry or next(entry.parts) == nil then
+        return nil, "That character's settings are not saved."
+    end
+    return self:ApplyLayout(Copy(entry.parts))
+end
+
+-- A trimmed name for a new profile, or nil and why.
+function Profile:CheckName(name)
+    if type(name) ~= "string" then
+        return nil, "Type a name for the profile."
+    end
+    name = name:gsub("^%s+", ""):gsub("%s+$", "")
+    if name == "" then
+        return nil, "Type a name for the profile."
+    end
+    if #name > NAME_MAX or not name:match("^[%w%s'%-_%.]+$") then
+        return nil, "Use up to " .. NAME_MAX .. " letters, numbers, spaces, or ' - _ ."
+    end
+    if type(Named()[name]) == "table" then
+        return nil, "A profile named " .. name .. " already exists."
+    end
+    return name
+end
+
+-- This character uses a named profile (name), or its own (nil): the settings
+-- in use now are saved where they belong, then the chosen ones are applied
+-- live. Gives true and the titles that need a reload, or nil and why.
+function Profile:Use(name)
+    if InCombat() then
+        return nil, "Settings change out of combat."
+    end
+    local entry = Entry(ns.CharacterKey(), true)
+    if not entry then
+        return nil, "Your character is not ready yet. Try again in a moment."
+    end
+    if name ~= nil and type(Named()[name]) ~= "table" then
+        return nil, "That profile is gone."
+    end
+    local before = ActiveName(entry)
+    if before == name then
+        return true, {}
+    end
+    self:Snapshot()
+    entry.use = name
+    local sources = name and Named()[name].parts or entry.parts
+    local ok, why = self:Apply(Copy(sources))
+    if not ok then
+        entry.use = before
+        return nil, why
+    end
+    return true, why
+end
+
+-- A new named profile from the settings in use now; this character uses it.
+function Profile:Create(name)
+    local checked, why = self:CheckName(name)
+    if not checked then
+        return nil, why
+    end
+    local entry = Entry(ns.CharacterKey(), true)
+    if not entry then
+        return nil, "Your character is not ready yet. Try again in a moment."
+    end
+    self:Snapshot()
+    Named()[checked] = {parts = Copy(ActiveParts(entry))}
+    entry.use = checked
+    self:Snapshot()
+    return checked
+end
+
+-- Deletes a named profile; this character goes back to its own profile.
+function Profile:Delete(name)
+    if InCombat() then
+        return nil, "Settings change out of combat."
+    end
+    if type(name) ~= "string" or type(Named()[name]) ~= "table" then
+        return nil, "That profile is gone."
+    end
+    local reload = {}
+    if self:Active() == name then
+        local ok, why = self:Use(nil)
+        if not ok then
+            return nil, why
+        end
+        reload = why
+    end
+    Named()[name] = nil
+    return true, reload
+end
+
 function Profile:Export()
     local data = {}
     local entry = Entry(ns.CharacterKey())
-    for addon, settings in pairs(entry and entry.parts or {}) do
+    for addon, settings in pairs(entry and ActiveParts(entry) or {}) do
         if ValidAddOn(addon) and type(settings) == "table" then
             data[addon] = settings
         end
@@ -549,8 +1053,19 @@ function DyresToolkit.RegisterProfilePart(spec)
         order[#order + 1] = part
     end
     parts[spec.addon] = part
-    -- A part copied or imported while this AddOn was not loaded here.
+    -- A character on a named profile loads this AddOn's part of it (it
+    -- supersedes a waiting one); else a part copied or imported while this
+    -- AddOn was not loaded here.
     local entry = Entry(ns.CharacterKey())
+    local name = entry and ActiveName(entry)
+    local sharedPart = name and Named()[name].parts[spec.addon]
+    if type(sharedPart) == "table" then
+        entry.pending[spec.addon] = nil
+        local fresh = Prepare(part, sharedPart)
+        if fresh then
+            WriteInPlace(spec.current(), fresh, part.skip)
+        end
+    end
     local waiting = entry and entry.pending[spec.addon]
     if waiting ~= nil then
         entry.pending[spec.addon] = nil
@@ -622,6 +1137,24 @@ local function Popups()
         hideOnEscape = 1,
         preferredIndex = 3,
     }
+    StaticPopupDialogs.DYRE_PROFILE_COPY_LAYOUT = {
+        text = "%s",
+        button1 = "Copy",
+        button2 = CANCEL or "Cancel",
+        OnAccept = function(_, data)
+            ns.lastLayoutChanges = nil
+            local ok, why = Profile:CopyLayoutFrom(data.key)
+            if ok then
+                Done("Layout copied (changed: " .. (ns.lastLayoutChanges or "nothing differed") .. ")", why)
+            else
+                ns.Report(why)
+            end
+        end,
+        timeout = 0,
+        whileDead = 1,
+        hideOnEscape = 1,
+        preferredIndex = 3,
+    }
     StaticPopupDialogs.DYRE_PROFILE_EXPORT = {
         text = "%s",
         button1 = DONE or "Done",
@@ -680,6 +1213,77 @@ local function Popups()
         hideOnEscape = 1,
         preferredIndex = 3,
     }
+    StaticPopupDialogs.DYRE_PROFILE_USE = {
+        text = "%s",
+        button1 = "Use it",
+        button2 = CANCEL or "Cancel",
+        OnAccept = function(_, data)
+            local ok, why = Profile:Use(data.name)
+            if ok then
+                Done(data.name and ("This character now uses the profile " .. data.name)
+                    or "This character now uses its own profile", why)
+            else
+                ns.Report(why)
+            end
+            ns.NotifyActive()
+        end,
+        OnCancel = function()
+            ns.NotifyActive()
+        end,
+        timeout = 0,
+        whileDead = 1,
+        hideOnEscape = 1,
+        preferredIndex = 3,
+    }
+    StaticPopupDialogs.DYRE_PROFILE_NEW = {
+        text = "%s",
+        button1 = "Create",
+        button2 = CANCEL or "Cancel",
+        hasEditBox = 1,
+        maxLetters = NAME_MAX,
+        OnShow = function(dialog)
+            local box = dialog.GetEditBox and dialog:GetEditBox() or dialog.editBox
+            if box then
+                box:SetText("")
+                box:SetFocus()
+            end
+        end,
+        OnAccept = function(dialog)
+            local box = dialog.GetEditBox and dialog:GetEditBox() or dialog.editBox
+            local name, why = Profile:Create(box and box:GetText())
+            if name then
+                ns.Report("This character now uses the new profile " .. name .. ".")
+                ns.NotifyActive()
+                return
+            end
+            ns.Report(why)
+            -- True keeps the popup open, so the player can fix the name.
+            return true
+        end,
+        EditBoxOnEscapePressed = function(box) box:GetParent():Hide() end,
+        timeout = 0,
+        whileDead = 1,
+        hideOnEscape = 1,
+        preferredIndex = 3,
+    }
+    StaticPopupDialogs.DYRE_PROFILE_DELETE = {
+        text = "%s",
+        button1 = DELETE or "Delete",
+        button2 = CANCEL or "Cancel",
+        OnAccept = function(_, data)
+            local ok, why = Profile:Delete(data.name)
+            if ok then
+                Done("Profile " .. data.name .. " deleted", why)
+            else
+                ns.Report(why)
+            end
+            ns.NotifyActive()
+        end,
+        timeout = 0,
+        whileDead = 1,
+        hideOnEscape = 1,
+        preferredIndex = 3,
+    }
     StaticPopupDialogs.DYRE_PROFILE_RELOAD = {
         text = "%s",
         button1 = "Reload now",
@@ -696,13 +1300,43 @@ end
 Show = function(which, text, data)
     if InCombat() then
         ns.Report("Settings change out of combat.")
-        return
+        return false
     end
     if not Popups() or type(StaticPopup_Show) ~= "function" then
-        return
+        return false
     end
     StaticPopup_Show(which, text, nil, data)
+    return true
 end
+
+local ACTIVE_VARIABLE = "DYRE_PROFILE_ACTIVE"
+local OWN = "\3own"
+
+-- The "Profile in use" list reads its value again.
+function ns.NotifyActive()
+    if type(Settings) == "table" and type(Settings.NotifyUpdate) == "function" then
+        pcall(Settings.NotifyUpdate, ACTIVE_VARIABLE)
+    end
+end
+
+-- The list's choice: ask first, then use it.
+local function SetActive(value)
+    local name = value ~= OWN and value or nil
+    if name ~= nil and type(Named()[name]) ~= "table" then
+        ns.NotifyActive()
+        return
+    end
+    if name == Profile:Active() then
+        return
+    end
+    local text = name and ("Use the profile " .. name .. " on this character?")
+        or "Go back to this character's own profile?"
+    if not Show("DYRE_PROFILE_USE", text .. "\n\nThis replaces " .. WHAT .. ".", {name = name}) then
+        ns.NotifyActive()
+    end
+end
+ns.SetActiveProfile = SetActive
+ns.PROFILE_OWN = OWN
 
 -- A button at the right of a settings row's control (Dyre, 2026-11-15:
 -- "Can we move the "Copy" button to the right of the select?"). The client
@@ -716,12 +1350,18 @@ end
 -- run InitFrame).
 -- Returns nil without those methods or CreateFrame; the caller then adds a
 -- button row as before.
+local rowButtons = setmetatable({}, {__mode = "k"})
+
 local function AttachRowButton(initializer, text, onClick, tooltip, enabled)
     if type(initializer) ~= "table" or type(initializer.InitFrame) ~= "function"
-            or type(initializer.Resetter) ~= "function" or type(CreateFrame) ~= "function" then
+            or type(initializer.Resetter) ~= "function" or type(CreateFrame) ~= "function"
+            or type(hooksecurefunc) ~= "function" then
         return nil
     end
-    local initFrame, resetter = initializer.InitFrame, initializer.Resetter
+    -- Secure hooks, not replacements: Blizzard's row setup and reset run
+    -- first, untainted (pooled frames are shared with Blizzard's settings;
+    -- 2026-11-19 taint fix). Our button per pooled frame is kept here.
+    local buttons = rowButtons
     local shown = {}
     local function Update()
         for button in pairs(shown) do
@@ -730,9 +1370,8 @@ local function AttachRowButton(initializer, text, onClick, tooltip, enabled)
             end
         end
     end
-    function initializer:InitFrame(frame)
-        initFrame(self, frame)
-        local button = frame.dyreRowButton
+    hooksecurefunc(initializer, "InitFrame", function(_, frame)
+        local button = buttons[frame]
         if not button then
             button = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
             button:SetSize(80, 22)
@@ -741,7 +1380,7 @@ local function AttachRowButton(initializer, text, onClick, tooltip, enabled)
                     GameTooltip:Hide()
                 end
             end)
-            frame.dyreRowButton = button
+            buttons[frame] = button
         end
         local control = frame.Control
         local after = control and (control.IncrementButton or control.Dropdown) or control
@@ -769,14 +1408,14 @@ local function AttachRowButton(initializer, text, onClick, tooltip, enabled)
         shown[button] = true
         Update()
         button:Show()
-    end
-    function initializer:Resetter(frame)
-        if frame.dyreRowButton then
-            shown[frame.dyreRowButton] = nil
-            frame.dyreRowButton:Hide()
+    end)
+    hooksecurefunc(initializer, "Resetter", function(_, frame)
+        local button = buttons[frame]
+        if button then
+            shown[button] = nil
+            button:Hide()
         end
-        return resetter(self, frame)
-    end
+    end)
     return Update
 end
 
@@ -804,6 +1443,90 @@ function ns.AddProfileSettings(category, layout)
     local rows = {}
     if type(Settings.CreateDropdown) == "function" and type(Settings.CreateControlTextContainer) == "function"
             and type(Settings.RegisterProxySetting) == "function" then
+        local active = Settings.RegisterProxySetting(category, ACTIVE_VARIABLE, Settings.VarType.String,
+            "Profile in use", OWN,
+            function() return Profile:Active() or OWN end,
+            function(value) SetActive(value) end)
+        local function Profiles()
+            local container = Settings.CreateControlTextContainer()
+            container:Add(OWN, "This character's own")
+            for _, name in ipairs(Profile:Names()) do
+                container:Add(name, name)
+            end
+            return container:GetData()
+        end
+        rows.active = Settings.CreateDropdown(category, active, Profiles,
+            "The profile this character uses; your other characters can use the same one.")
+        rows.new = CreateSettingsButtonInitializer("New profile", "New", function()
+            Show("DYRE_PROFILE_NEW", "Name the new profile.\n\nIt starts with the settings you use now, and "
+                .. "this character uses it.", {})
+        end, "Makes a named profile from the settings you use now, for any of your characters.", true)
+        layout:AddInitializer(rows.new)
+        local function CanDelete()
+            return Profile:Active() ~= nil
+        end
+        rows.delete = CreateSettingsButtonInitializer("Delete profile", "Delete", function()
+            local name = Profile:Active()
+            if not name then
+                ns.Report("Pick a named profile in the list to delete it.")
+                return
+            end
+            Show("DYRE_PROFILE_DELETE", "Delete the profile " .. name .. "?\n\nThis character goes back to its "
+                .. "own settings. Other characters that use it go back to theirs at their next login.",
+                {name = name})
+        end, "Deletes the named profile this character uses.", true)
+        if type(rows.delete) == "table" and type(rows.delete.AddModifyPredicate) == "function" then
+            rows.delete:AddModifyPredicate(CanDelete)
+        end
+        DyresToolkit.GreyButtonLabel(rows.delete)
+        layout:AddInitializer(rows.delete)
+    end
+    -- A choice the source lists take: this character, Defaults, another
+    -- character with a saved profile, or a named profile.
+    local function ValidSource(value)
+        local found = value == own or value == DEFAULTS
+        for _, other in ipairs(Profile:Others()) do
+            if other == value then
+                found = true
+            end
+        end
+        if type(value) == "string" and value:sub(1, 1) == NAMED_KEY
+                and type(Named()[value:sub(2)]) == "table" then
+            found = true
+        end
+        return found
+    end
+    -- Short entries, so they fit the dropdown (Dyre's client,
+    -- 2026-11-27: "Locus - Stormshadow (Warloc..." was cut off): this
+    -- character is "This character" (the header names it), and another
+    -- character on this realm drops " - Realm".
+    local function Options()
+        local container = Settings.CreateControlTextContainer()
+        local realm = type(key) == "string" and key:match(" %- (.+)$")
+        if key then
+            container:Add(key, "This character")
+        end
+        container:Add(DEFAULTS, Profile:Label(DEFAULTS))
+        for _, other in ipairs(Profile:Others()) do
+            local label = Profile:Label(other)
+            if realm then
+                local suffix = " - " .. realm
+                local name = other:sub(1, #other - #suffix)
+                if #other > #suffix and other:sub(-#suffix) == suffix then
+                    label = name .. label:sub(#other + 1)
+                end
+            end
+            container:Add(other, label)
+        end
+        for _, name in ipairs(Profile:Names()) do
+            if name ~= Profile:Active() then
+                container:Add(NAMED_KEY .. name, name .. " (profile)")
+            end
+        end
+        return container:GetData()
+    end
+    if type(Settings.CreateDropdown) == "function" and type(Settings.CreateControlTextContainer) == "function"
+            and type(Settings.RegisterProxySetting) == "function" then
         local updateCopy
         local function CanCopy()
             return source ~= own
@@ -812,33 +1535,15 @@ function ns.AddProfileSettings(category, layout)
             "Copy settings from", own,
             function() return source end,
             function(value)
-                local found = value == own or value == DEFAULTS
-                for _, other in ipairs(Profile:Others()) do
-                    if other == value then
-                        found = true
-                    end
-                end
-                if found then
+                if ValidSource(value) then
                     source = value
                 end
                 if updateCopy then
                     updateCopy()
                 end
             end)
-        local function Options()
-            local container = Settings.CreateControlTextContainer()
-            if key then
-                container:Add(key, Profile:Label(key) .. " (this character)")
-            end
-            container:Add(DEFAULTS, Profile:Label(DEFAULTS))
-            for _, other in ipairs(Profile:Others()) do
-                container:Add(other, Profile:Label(other))
-            end
-            return container:GetData()
-        end
         rows.source = Settings.CreateDropdown(category, setting, Options,
-            "Pick another character's profile, or Defaults for a clean slate, then press Copy. It covers "
-            .. "every Dyre's AddOn.\n\nA character shows here after it logs in once with this version.")
+            "Pick another character's settings, or Defaults, then press Copy.")
         local function CopyChoice()
             if not CanCopy() then
                 ns.Report("Pick another character's profile, or Defaults, to copy.")
@@ -862,10 +1567,60 @@ function ns.AddProfileSettings(category, layout)
             if type(rows.copy) == "table" and type(rows.copy.AddModifyPredicate) == "function" then
                 rows.copy:AddModifyPredicate(CanCopy)
             end
+            DyresToolkit.GreyButtonLabel(rows.copy)
             layout:AddInitializer(rows.copy)
         end
     end
-    rows.export = CreateSettingsButtonInitializer("Export profile", "Export", function()
+    -- "Copy layout from" (2.26.0): the same list; only places and sizes.
+    if type(Settings.CreateDropdown) == "function" and type(Settings.CreateControlTextContainer) == "function"
+            and type(Settings.RegisterProxySetting) == "function" then
+        local layoutSource = own
+        local updateLayout
+        local function CanCopyLayout()
+            return layoutSource ~= own
+        end
+        local setting = Settings.RegisterProxySetting(category, "DYRE_PROFILE_LAYOUT_SOURCE",
+            Settings.VarType.String, "Copy layout from", own,
+            function() return layoutSource end,
+            function(value)
+                if ValidSource(value) then
+                    layoutSource = value
+                end
+                if updateLayout then
+                    updateLayout()
+                end
+            end)
+        rows.layoutSource = Settings.CreateDropdown(category, setting, Options,
+            "Copies only where your frames are and how big they are, and keeps the rest of your settings.")
+        local function CopyLayoutChoice()
+            if not CanCopyLayout() then
+                ns.Report("Pick another character's profile, or Defaults, to copy its layout.")
+                return
+            end
+            Show("DYRE_PROFILE_COPY_LAYOUT", "Copy the layout of " .. Profile:Label(layoutSource) .. " to "
+                .. (key and Profile:Label(key) or "this character") .. "?\n\nThis moves and resizes your frames. "
+                .. "Your other settings stay as they are.", {key = layoutSource})
+        end
+        local function LayoutTooltip()
+            if CanCopyLayout() then
+                return "Moves and resizes your frames to match the choice."
+            end
+            return "Pick another character's profile, or Defaults, to copy its layout."
+        end
+        updateLayout = AttachRowButton(rows.layoutSource, "Copy", CopyLayoutChoice, LayoutTooltip, CanCopyLayout)
+        if updateLayout then
+            rows.layoutCopyOnRow = true
+        else
+            rows.layoutCopy = CreateSettingsButtonInitializer("Copy the layout above", "Copy", CopyLayoutChoice,
+                "Moves and resizes your frames to match the choice.", true)
+            if type(rows.layoutCopy) == "table" and type(rows.layoutCopy.AddModifyPredicate) == "function" then
+                rows.layoutCopy:AddModifyPredicate(CanCopyLayout)
+            end
+            DyresToolkit.GreyButtonLabel(rows.layoutCopy)
+            layout:AddInitializer(rows.layoutCopy)
+        end
+    end
+    rows.export =CreateSettingsButtonInitializer("Export profile", "Export", function()
         Show("DYRE_PROFILE_EXPORT", "Press Ctrl+C to copy " .. WHAT .. ".\nPaste it with Import on another "
             .. "character or account.", {text = Profile:Export()})
     end, "Shows " .. WHAT .. " as one line of text, to copy and keep or share.", true)

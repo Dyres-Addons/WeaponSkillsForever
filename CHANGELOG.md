@@ -4,6 +4,11 @@ Player-facing changes for each Weapon Skills Forever release, newest first. The
 release builder copies the section for the TOC version into the GitHub release
 notes and the CurseForge changelog, and fails if that section is missing.
 
+## 1.4.3
+### Fixes
+
+- "Copy layout from" in Dyre's Toolkit now moves the Weapon Skills Forever box and sets its width, like your other frames. Your tracked skills, view, and opacity stay as they are.
+
 ## 1.4.2
 
 ### Other changes

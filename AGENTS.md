@@ -130,6 +130,10 @@ switching, no account table.
   toolkit's account-wide lock (set from `IsLocked()` at login, changed by
   `setLocked`), and account-wide settings are in no profile; copying it would
   show a state the toolkit does not have.
+- `layout = {{"position"}, {"boxWidth"}}` (Toolkit 2.26.0 "Copy layout
+  from"; Dyre, 2026-12-10: the box "didn't move"): the box is a
+  RegisterMovable frame, not a toolkit widget, so the toolkit copies only
+  the paths in this list. An older toolkit ignores the field.
 - `refresh` is `WSK.ApplyProfile`: the engine writes the part into `WSK.db`
   in place, then this puts the box at its place, shows or hides it, and runs
   `RefreshUI` (bars, view, opacities, the settings page's controls, open skill

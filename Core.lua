@@ -353,6 +353,11 @@ SlashCmdList[SLASH_KEY] = function(message) WSK.HandleCommand(message) end
 -- "locked" stays per character: with the toolkit it mirrors the toolkit's
 -- account-wide lock, which no profile holds.
 local PROFILE_CHARACTER_KEYS = {"locked"}
+-- Dyre's Toolkit 2.26.0's "Copy layout from" copies only these paths. The
+-- box is a RegisterMovable frame, not a toolkit widget, so the toolkit cannot
+-- find its place without this list (Dyre, 2026-12-10: the box "didn't move").
+-- An older toolkit ignores the field.
+local PROFILE_LAYOUT = {{"position"}, {"boxWidth"}}
 
 local function RegisterProfilePart()
     local toolkit = _G.DyresToolkit
@@ -365,6 +370,7 @@ local function RegisterProfilePart()
         current = function() return WSK.db end,
         sanitize = function(settings) return WSK.SanitizeDB(settings) end,
         characterKeys = PROFILE_CHARACTER_KEYS,
+        layout = PROFILE_LAYOUT,
         refresh = function() WSK.ApplyProfile() end,
     })
 end
