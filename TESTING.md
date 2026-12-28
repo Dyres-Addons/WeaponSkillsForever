@@ -200,6 +200,10 @@ BugGrabber report from the client did.
 - [ ] A box placed with 1.4.3 or older shows in the same place after the update.
 - [ ] The minus button folds the box to its header, the plus button opens it,
       and the title and three icons fit at width 220.
+- [ ] Folded, the box shows one bar instead of the title: the skill that went up
+      last, of either type. It fits between the edge and the icons at widths 200
+      and 220, a long name is cut and its numbers are not, and dragging the bar
+      drags the box.
 - [ ] Compact rows show the name and value inside the bar, not overlapping.
 - [ ] The Size slider scales the box with its edge in place, with and without
       Dyre's Toolkit; the box still drags and snaps at 60% and 150%.

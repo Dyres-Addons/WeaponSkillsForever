@@ -42,8 +42,9 @@ last values seen this session, or a note until the group is opened once.
   between weapon skills and other skills, such as professions. Each view lists
   its skills in the Skills tab's order. Weapon skills are everything in the
   Skills tab's Weapon Skills group, including Defense.
-- **The plus or minus button** beside the view toggle folds the box to its title
-  line, and opens it again.
+- **The plus or minus button** beside the view toggle folds the box to one line,
+  and opens it again. Folded, it shows one bar: the tracked skill that went up
+  last, or else the first one below its cap.
 - **The gear button** opens the setup panel. Check up to **15** weapon skills
   and **15** other skills to track. Skills are grouped as on the Skills tab. Skills with a single rank,
   such as armor proficiencies, Class Skills, and Languages are not listed.

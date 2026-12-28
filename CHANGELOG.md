@@ -4,6 +4,11 @@ Player-facing changes for each Weapon Skills Forever release, newest first. The
 release builder copies the section for the TOC version into the GitHub release
 notes and the CurseForge changelog, and fails if that section is missing.
 
+## 1.6.0
+### Features
+
+- Fold the box and it now shows the skill you're leveling as a single bar, instead of the AddOn's name. It's the skill that went up last, weapon or profession, and it switches by itself when you level another one.
+
 ## 1.5.0
 ### Features
 

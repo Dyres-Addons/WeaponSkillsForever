@@ -40,7 +40,7 @@ I got tired of opening the Character window every few pulls to see if my staff s
 - **Weapons and professions in one box.** Track up to 15 weapon skills and 15 other skills, like professions, First Aid, Cooking, or Fishing. Click the sword or book icon on the box to switch between them.
 - **Skill picker.** Click the gear on the box, or type `/wsk config`, and tick the skills you want. The groups match the Skills tab, and the plus and minus buttons on the headers work the same way.
 - **Racial bonuses.** A bonus shows in green, for example `297 (+5) / 300`. It doesn't count toward the cap, so a bar turns green only when your own rank can't go any higher, just like on Blizzard's Skills tab.
-- **Make it as small as you like.** Fold the box down to one line with a click. Compact rows put each name and number inside its bar, and sliders set the size and width.
+- **Make it as small as you like.** Fold the box down to one line with a click, and it shows just the skill you're leveling. Compact rows put each name and number inside its bar, and sliders set the size and width.
 - **Your colors.** Pick your own bar colors for low, near cap, and capped skills, and set the opacity of the background and the rows.
 - **Stays where you put it.** Drag the box wherever you like. It grows down from its top edge, or up from its bottom edge if you turn on Grow upward.
 - **Data bars.** If you use a data bar AddOn like Titan Panel or Bazooka, you can put the skill you're leveling on it. Point at it to see all your tracked skills.

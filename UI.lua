@@ -179,7 +179,7 @@ local function InnerWidth()
     return WSK.db.boxWidth - 2 * PAD
 end
 
-local function CreateRow(index)
+local function NewRow()
     local row = {}
     row.name = tracker:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     row.name:SetJustifyH("LEFT")
@@ -203,8 +203,21 @@ local function CreateRow(index)
     -- The bar's alpha also covers its fill, background, and text.
     row.name:SetAlpha(WSK.db.contentAlpha)
     row.bar:SetAlpha(WSK.db.contentAlpha)
-    rows[index] = row
     return row
+end
+
+local function CreateRow(index)
+    rows[index] = NewRow()
+    return rows[index]
+end
+
+-- The name and value inside the bar; the value keeps its room.
+local function PlaceTextInBar(row)
+    -- Width 0: as wide as the value; the name takes the rest.
+    row.text:SetWidth(0)
+    row.text:SetPoint("RIGHT", -COMPACT_TEXT_PAD, 0)
+    row.barName:SetPoint("LEFT", COMPACT_TEXT_PAD, 0)
+    row.barName:SetPoint("RIGHT", row.text, "LEFT", -COMPACT_TEXT_PAD, 0)
 end
 
 -- Places a row's parts for the row style: the name above the bar with the
@@ -221,11 +234,7 @@ local function LayOutRow(row, index)
     if compact then
         row.bar:SetPoint("TOPLEFT", PAD, top)
         row.bar:SetSize(inner, COMPACT_BAR_HEIGHT)
-        -- Width 0: as wide as the value; the name takes the rest.
-        row.text:SetWidth(0)
-        row.text:SetPoint("RIGHT", -COMPACT_TEXT_PAD, 0)
-        row.barName:SetPoint("LEFT", COMPACT_TEXT_PAD, 0)
-        row.barName:SetPoint("RIGHT", row.text, "LEFT", -COMPACT_TEXT_PAD, 0)
+        PlaceTextInBar(row)
     else
         row.bar:SetPoint("TOPLEFT", row.name, "BOTTOMLEFT", 0, -3)
         row.bar:SetSize(inner, BAR_HEIGHT)
@@ -248,6 +257,15 @@ local function BarText(skill)
     return string.format("%d / %d", skill.rank, skill.maxRank)
 end
 
+local function FillRow(row, skill)
+    row.name:SetText(skill.name)
+    row.barName:SetText(skill.name)
+    row.bar:SetMinMaxValues(0, skill.maxRank)
+    row.bar:SetValue(math.min(skill.rank, skill.maxRank))
+    row.bar:SetStatusBarColor(unpack(WSK.db.colors[WSK.SkillStatus(skill.rank, skill.maxRank)]))
+    row.text:SetText(BarText(skill))
+end
+
 -- Applies the saved opacities: the box background, and the skill rows
 -- (names, bars, and empty hint). The title and header icons stay opaque.
 local function ApplyOpacity()
@@ -256,6 +274,7 @@ local function ApplyOpacity()
         row.name:SetAlpha(WSK.db.contentAlpha)
         row.bar:SetAlpha(WSK.db.contentAlpha)
     end
+    tracker.foldRow.bar:SetAlpha(WSK.db.contentAlpha)
     tracker.empty:SetAlpha(WSK.db.contentAlpha)
 end
 
@@ -269,16 +288,15 @@ local function ApplySize()
     tracker.empty:SetWidth(InnerWidth())
 end
 
--- The data bar entry -----------------------------------------------------------
--- A LibDataBroker data source, for data bar AddOns. WSK ships no library: it
--- uses the one Dyre's Toolkit, or any other AddOn, has loaded by login.
+-- The skill being leveled -------------------------------------------------------
+-- The one skill that the folded box and the data bar entry show, of both types.
 
-local dataBar
 -- Each tracked skill's last rank, and the one that went up last: the skill
--- the player is leveling now.
+-- the player is leveling now. Called once each refresh, folded or not, so the
+-- answer is right when the box folds.
 local lastRanks, leveling = {}, nil
 
-local function DataBarSkill(skills)
+local function CurrentSkill(skills)
     for _, skill in ipairs(skills) do
         if lastRanks[skill.id] and skill.rank > lastRanks[skill.id] then
             leveling = skill.id
@@ -297,11 +315,16 @@ local function DataBarSkill(skills)
     return uncapped or skills[1]
 end
 
-local function RefreshDataBar(skills)
+-- The data bar entry -----------------------------------------------------------
+-- A LibDataBroker data source, for data bar AddOns. WSK ships no library: it
+-- uses the one Dyre's Toolkit, or any other AddOn, has loaded by login.
+
+local dataBar
+
+local function RefreshDataBar(skill)
     if not dataBar then
         return
     end
-    local skill = DataBarSkill(skills)
     dataBar.text = skill and (skill.name .. " " .. BarText(skill)) or "No skills tracked"
 end
 
@@ -341,7 +364,8 @@ local function CreateDataBar()
     })
 end
 
--- The box shows one type at a time, in Skills tab order.
+-- The box shows one type at a time, in Skills tab order. Folded, its one line
+-- shows the skill being leveled in place of the title.
 local function RefreshTracker()
     ApplyOpacity()
     ApplySize()
@@ -351,17 +375,13 @@ local function RefreshTracker()
     local shown = 0
     local tracked = WSK.GetTracked()
     local skills = WSK.OrderSkills(tracked)
+    local current = CurrentSkill(skills)
     for _, skill in ipairs(skills) do
         if not folded and WSK.SkillType(skill) == view then
             shown = shown + 1
             local row = rows[shown] or CreateRow(shown)
             LayOutRow(row, shown)
-            row.name:SetText(skill.name)
-            row.barName:SetText(skill.name)
-            row.bar:SetMinMaxValues(0, skill.maxRank)
-            row.bar:SetValue(math.min(skill.rank, skill.maxRank))
-            row.bar:SetStatusBarColor(unpack(WSK.db.colors[WSK.SkillStatus(skill.rank, skill.maxRank)]))
-            row.text:SetText(BarText(skill))
+            FillRow(row, skill)
             row.skillID = skill.id
             ShowRow(row, true)
         end
@@ -372,6 +392,12 @@ local function RefreshTracker()
     end
     tracker.view:SetNormalTexture(VIEW_ICONS[view])
     SetStateIcon(tracker.fold.icon, folded)
+    local foldedSkill = folded and current
+    if foldedSkill then
+        FillRow(tracker.foldRow, foldedSkill)
+    end
+    tracker.foldRow.bar:SetShown(foldedSkill and true or false)
+    tracker.title:SetShown(not foldedSkill)
     if folded then
         tracker.empty:Hide()
         tracker:SetHeight(TRACKER_HEADER_HEIGHT)
@@ -400,7 +426,7 @@ local function RefreshTracker()
     if #skills > 0 or WSK.CountSkillLines() > 0 then
         PinEdge()
     end
-    RefreshDataBar(skills)
+    RefreshDataBar(current)
 end
 
 local function CreateTracker()
@@ -467,7 +493,7 @@ local function CreateTracker()
         GameTooltip:SetOwner(self, "ANCHOR_LEFT")
         GameTooltip:SetText(WSK.db.folded and "WSK: Open the box" or "WSK: Fold the box")
         GameTooltip:AddLine(WSK.db.folded and "Click to show your skills again."
-            or "Click to shrink the box to this one line.", 1, 1, 1, true)
+            or "Click to shrink the box to the skill you're leveling.", 1, 1, 1, true)
         GameTooltip:Show()
     end)
     tracker.fold:SetScript("OnLeave", function()
@@ -482,6 +508,14 @@ local function CreateTracker()
     -- The title stops before the icons, cut with "..." if the box is narrow.
     tracker.title:SetPoint("RIGHT", tracker.fold, "LEFT", -TITLE_GAP, 0)
     tracker.title:SetJustifyH("LEFT")
+    -- The folded box's bar, in the title's place.
+    tracker.foldRow = NewRow()
+    tracker.foldRow.name:Hide()
+    tracker.foldRow.bar:SetHeight(COMPACT_BAR_HEIGHT)
+    tracker.foldRow.bar:SetPoint("LEFT", tracker, "TOPLEFT", PAD, -TRACKER_HEADER_HEIGHT / 2)
+    tracker.foldRow.bar:SetPoint("RIGHT", tracker.fold, "LEFT", -TITLE_GAP, 0)
+    PlaceTextInBar(tracker.foldRow)
+    tracker.foldRow.bar:Hide()
     tracker.view:SetScript("OnClick", function(self)
         -- A folded box opens too, so the click shows something.
         WSK.db.folded = false

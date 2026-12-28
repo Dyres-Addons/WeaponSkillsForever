@@ -556,7 +556,7 @@ end
 local function trackedRows(state)
     local rows = {}
     for _, child in ipairs(state.tracker.children) do
-        if child.kind == "StatusBar" and child.shown then rows[#rows + 1] = child end
+        if child.kind == "StatusBar" and child.shown and child ~= state.tracker.foldRow.bar then rows[#rows + 1] = child end
     end
     return rows
 end
@@ -1587,7 +1587,8 @@ end)
 local function rowNames(state)
     local names = {}
     for _, child in ipairs(state.tracker.children) do
-        if child.kind == "FontString" and child.wordWrap == false and child ~= state.tracker.title then
+        if child.kind == "FontString" and child.wordWrap == false and child ~= state.tracker.title
+            and child ~= state.tracker.foldRow.name then
             names[#names + 1] = child
         end
     end
@@ -1768,6 +1769,50 @@ test("the fold button shrinks the box to its header and opens it again", functio
     state.fire(state.tracker.view, "OnClick")
     equal(state.wsk.db.folded, false, "the view icon opens a folded box")
     equal(state.wsk.db.view, "other")
+end)
+test("the folded box shows the skill that went up last, in its cap color", function()
+    local state = fixture({db = {tracked = {173, 44, 333}, view = "weapons", contentAlpha = 0.6}})
+    local row, title = state.tracker.foldRow, state.tracker.title
+    same({row.bar:IsShown(), title:IsShown()}, {false, true}, "open: the title")
+    for _, info in ipairs(state.skills) do
+        if info.skillID == 333 then info.rank = 73 end
+    end
+    state.emit("SKILL_LINES_CHANGED")
+    state.wsk.SetFolded(true)
+    same({row.bar:IsShown(), title:IsShown()}, {true, false}, "folded: the bar")
+    same({row.barName.text, row.text.text}, {"Enchanting", "73 / 75"}, "went up while open, in the other view")
+    same({row.bar.value, row.bar.max}, {73, 75})
+    same(row.bar.barColor, YELLOW)
+    equal(row.name:IsShown(), false)
+    for _, info in ipairs(state.skills) do
+        if info.skillID == 44 then info.rank = info.rank + 1 end
+    end
+    state.emit("SKILL_LINES_CHANGED")
+    same({row.barName.text, row.text.text}, {"Axes", "121 / 300"}, "changes while folded")
+    same(row.bar.barColor, RED)
+    state.wsk.SetColor("low", 0, 0, 1)
+    same(row.bar.barColor, {0, 0, 1}, "your own color")
+    near(row.bar.alpha, 0.6)
+    state.wsk.SetFolded(false)
+    same({row.bar:IsShown(), title:IsShown()}, {false, true})
+end)
+test("the folded box starts with the first skill below its cap, or the title with none", function()
+    local state = fixture({db = {tracked = {173, 44}, folded = true}})
+    local row, title = state.tracker.foldRow, state.tracker.title
+    equal(row.barName.text, "Axes", "Daggers are capped")
+    state.wsk.SetTracked(44, false)
+    equal(row.barName.text, "Daggers")
+    same(row.bar.barColor, GREEN)
+    state.wsk.SetTracked(173, false)
+    same({row.bar:IsShown(), title:IsShown()}, {false, true}, "nothing tracked")
+end)
+test("the folded box's bar ends before the icons, and only its name is cut", function()
+    local tracker = fixture({db = {tracked = {44}, folded = true}}).tracker
+    local row = tracker.foldRow
+    same(row.bar.points, {{"LEFT", tracker, "TOPLEFT", 10, -16}, {"RIGHT", tracker.fold, "LEFT", -4, 0}})
+    equal(row.bar.height, 16)
+    same(row.barName.points[2], {"RIGHT", row.text, "LEFT", -4, 0})
+    equal(row.text.width, 0, "as wide as its numbers")
 end)
 test("compact rows put the name and value in the bar", function()
     local state = fixture({db = {tracked = {43, 44}}})

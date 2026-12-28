@@ -44,7 +44,11 @@ normally visible only on the Skills tab of the Character window.
   drag, and at the first refresh with skill data for an older saved place. Do
   not save a CENTER place again.
 - Fold (`folded`): a plus or minus button left of the view icon shrinks the
-  box to its header; the view icon opens a folded box.
+  box to its header; the view icon opens a folded box. Folded, the header shows
+  one bar (`tracker.foldRow`) in place of the title (Dyre, 2026-12-27: "the
+  same rule as databar (show the last skill up) instead of the addon name").
+  `CurrentSkill` in UI.lua is that one rule, over both types; it runs once each
+  refresh, folded or not. With no skill to show, the title stays.
 - Compact rows (`compact`): 18 px a row instead of 34, with the name and value
   inside the bar. Size (`scale`, 0.6 to 1.5, step 0.05): the whole box's
   scale; `SetBoxScale` divides the saved offsets, which are in scaled units.
