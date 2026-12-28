@@ -60,6 +60,7 @@ local REQUIRED_NAMESPACE = {
     "SkillType", "OrderSkills", "IsSecret", "Describe", "CountSkillLines", "ReadSkillLine", "IsUnlearned",
     "IsSkillID", "SkillSource", "RawSkillLine",
     "InitializeUI", "RefreshUI", "OpenSettings", "ApplyLocked", "SetLocked", "ApplyProfile",
+    "SetBoxScale", "SetGrowUp",
 }
 
 local function CheckInstalledFiles()
@@ -94,6 +95,34 @@ local function SanitizePosition(position)
         x = position.x, y = position.y}
 end
 
+-- Bar colors by cap status: saved key -> default red, green, and blue.
+WSK.COLORS = {
+    low = {0.8, 0.1, 0.1},
+    near = {0.9, 0.75, 0.1},
+    capped = {0.15, 0.7, 0.2},
+}
+
+-- A whole, valid copy of color; anything else becomes fallback's copy.
+local function SanitizeColor(color, fallback)
+    local clean = {}
+    for index = 1, 3 do
+        local value = type(color) == "table" and color[index]
+        if type(value) ~= "number" or value ~= value then
+            return {fallback[1], fallback[2], fallback[3]}
+        end
+        clean[index] = math.max(0, math.min(1, value))
+    end
+    return clean
+end
+
+local function SanitizeColors(colors)
+    local clean = {}
+    for key, fallback in pairs(WSK.COLORS) do
+        clean[key] = SanitizeColor(type(colors) == "table" and colors[key], fallback)
+    end
+    return clean
+end
+
 function WSK.SanitizeDB(db)
     if type(db) ~= "table" then
         db = {}
@@ -118,6 +147,11 @@ function WSK.SanitizeDB(db)
         db[key] = WSK.ClampOpacity(key, db[key])
     end
     db.boxWidth = WSK.ClampWidth(db.boxWidth)
+    db.scale = WSK.ClampScale(db.scale)
+    db.compact = db.compact == true
+    db.folded = db.folded == true
+    db.growUp = db.growUp == true
+    db.colors = SanitizeColors(db.colors)
     return db
 end
 
@@ -138,6 +172,42 @@ end
 
 function WSK.SetBoxWidth(value)
     WSK.db.boxWidth = WSK.ClampWidth(value)
+    WSK.RefreshUI()
+end
+
+-- The whole box's size (its scale). UI.lua's SetBoxScale changes it, because
+-- the box's saved place is in the box's own, scaled units.
+WSK.BOX_SCALE = {default = 1, min = 0.6, max = 1.5, step = 0.05}
+
+function WSK.ClampScale(value)
+    local limits = WSK.BOX_SCALE
+    if type(value) ~= "number" or value ~= value then
+        return limits.default
+    end
+    value = math.floor(value / limits.step + 0.5) * limits.step
+    return math.max(limits.min, math.min(limits.max, value))
+end
+
+-- On or off settings of the box: compact rows, and folded to its header.
+-- growUp keeps the bottom edge in place instead of the top edge; UI.lua's
+-- SetGrowUp changes it, because the box's place hangs from that edge.
+function WSK.SetCompact(enabled)
+    WSK.db.compact = enabled == true
+    WSK.RefreshUI()
+end
+
+function WSK.SetFolded(enabled)
+    WSK.db.folded = enabled == true
+    WSK.RefreshUI()
+end
+
+function WSK.SetColor(key, red, green, blue)
+    WSK.db.colors[key] = SanitizeColor({red, green, blue}, WSK.COLORS[key])
+    WSK.RefreshUI()
+end
+
+function WSK.ResetColors()
+    WSK.db.colors = SanitizeColors(nil)
     WSK.RefreshUI()
 end
 
@@ -164,14 +234,17 @@ function WSK.SetOpacity(key, value)
     WSK.RefreshUI()
 end
 
--- The Settings panel's Defaults button: the default opacities and box width
--- only; tracked skills and position are kept.
-function WSK.ResetOpacity()
+-- The Settings panel's Defaults button: how the box looks. Tracked skills,
+-- position, view, and the folded state are kept.
+function WSK.ResetAppearance()
     for key, limits in pairs(WSK.OPACITY) do
         WSK.db[key] = limits.default
     end
     WSK.db.boxWidth = WSK.BOX_WIDTH.default
-    WSK.RefreshUI()
+    WSK.db.compact = false
+    WSK.SetGrowUp(false)
+    WSK.db.colors = SanitizeColors(nil)
+    WSK.SetBoxScale(WSK.BOX_SCALE.default)
 end
 
 -- Number of tracked, learned skills of one type.
@@ -357,7 +430,7 @@ local PROFILE_CHARACTER_KEYS = {"locked"}
 -- box is a RegisterMovable frame, not a toolkit widget, so the toolkit cannot
 -- find its place without this list (Dyre, 2026-12-10: the box "didn't move").
 -- An older toolkit ignores the field.
-local PROFILE_LAYOUT = {{"position"}, {"boxWidth"}}
+local PROFILE_LAYOUT = {{"position"}, {"boxWidth"}, {"scale"}, {"compact"}, {"growUp"}}
 
 local function RegisterProfilePart()
     local toolkit = _G.DyresToolkit

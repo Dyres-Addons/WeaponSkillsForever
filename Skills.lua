@@ -1,7 +1,7 @@
 local _, WSK = ...
 
 -- The limit applies to each type separately: weapons and other skills.
-WSK.MAX_TRACKED = 6
+WSK.MAX_TRACKED = 15
 WSK.WEAPONS = "weapons"
 WSK.OTHER = "other"
 -- The client groups weapon skills (with Defense and Unarmed) under the Weapon

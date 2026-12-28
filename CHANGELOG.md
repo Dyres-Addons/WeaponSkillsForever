@@ -4,6 +4,25 @@ Player-facing changes for each Weapon Skills Forever release, newest first. The
 release builder copies the section for the TOC version into the GitHub release
 notes and the CurseForge changelog, and fails if that section is missing.
 
+## 1.5.0
+### Features
+
+- Track up to 15 weapon skills and 15 other skills, instead of six of each. Thanks to virtual_pip on CurseForge.
+- Fold the box down to one line with the new plus and minus button beside the sword icon. Click it again to open the box. Thanks to illegalcommand on CurseForge.
+- **Compact rows** on the settings page puts each skill's name and numbers inside its bar, so the box takes about half the height.
+- A **Size** slider makes the whole box smaller or bigger, from 60% to 150%.
+- Pick your own bar colors for low, near cap, and capped skills.
+- Weapon Skills Forever now shows up in data bar AddOns such as Titan Panel and Bazooka. It shows the skill you're leveling. Point at it to see all your tracked skills, left-click to show or hide the box, and right-click for the settings. It needs Dyre's Toolkit, or another AddOn that includes LibDataBroker.
+
+### Fixes
+
+- The box no longer jumps when you switch between weapon skills and other skills. Its top edge stays where you put it. Turn on **Grow upward** to keep the bottom edge in place instead. Thanks to illegalcommand on CurseForge.
+
+### Other changes
+
+- The icons on the box sit a little closer together to make room for the new button.
+- If you never moved the box, its default place is a little different.
+
 ## 1.4.3
 ### Fixes
 

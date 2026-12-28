@@ -3,7 +3,7 @@
 ## Project purpose and scope
 
 Weapon Skills Forever (WSK) is a small World of Warcraft: Forever AddOn. It
-shows learned skills chosen by the user, up to `MAX_TRACKED` (6) of each type
+shows learned skills chosen by the user, up to `MAX_TRACKED` (15) of each type
 (weapon skills, and other skills such as professions), as bars in a
 movable on-screen box, so the user can see when a skill is capped. Skills are
 normally visible only on the Skills tab of the Character window.
@@ -17,8 +17,9 @@ normally visible only on the Skills tab of the Character window.
   background, default 0.5, range 0-1) and `contentAlpha` (skill names, bars,
   and the empty hint, default 0.9, range 0.2-1 so rows never vanish). The title
   and header icons stay at full opacity. Saved values are rounded and clamped
-  on load. The Settings panel's Defaults button resets the opacities and
-  the box width only.
+  on load. The Settings panel's Defaults button resets the look
+  (`WSK.ResetAppearance`): opacities, width, scale, row style, growth, and
+  colors. Tracked skills, position, view, and fold stay.
 - Box width (Dyre, 2026-11-21: "allow setting the max-width of the box
   on-screen"): `boxWidth`, a "Box width" `MinimalSliderTemplate` slider under
   a "Size" heading, 200 to 400 pixels in steps of 10, default 220 (the width
@@ -36,6 +37,23 @@ normally visible only on the Skills tab of the Character window.
   the slider's LEFT; placed again on `OnSizeChanged`. Drawn by WSK, because
   the Toolkit's `AddDefaultTick` hooks a Settings initializer, and these are
   plain `MinimalSliderTemplate` frames.
+- Edge (1.5.0): the box's saved place hangs from its TOP edge, or stands on its
+  BOTTOM edge with `growUp`, so a height change (view, tracking, fold, row
+  style) never moves it. The toolkit saves the CENTER; `PinEdge` in UI.lua
+  rewrites that, with the box's height, in the save function, after an own
+  drag, and at the first refresh with skill data for an older saved place. Do
+  not save a CENTER place again.
+- Fold (`folded`): a plus or minus button left of the view icon shrinks the
+  box to its header; the view icon opens a folded box.
+- Compact rows (`compact`): 18 px a row instead of 34, with the name and value
+  inside the bar. Size (`scale`, 0.6 to 1.5, step 0.05): the whole box's
+  scale; `SetBoxScale` divides the saved offsets, which are in scaled units.
+- Bar colors (`colors.low`, `.near`, `.capped`): the game's color picker
+  (`ColorPickerFrame:SetupColorPickerAndShow`, on both clients); without it
+  the swatches are disabled. `WSK.COLORS` holds the defaults.
+- Data bar (1.5.0): a LibDataBroker data source, made at login if
+  `LibStub` has the library (Dyre's Toolkit embeds it); WSK embeds none. It
+  shows the tracked skill that went up last, else the first below its cap.
 - Bar color, author-approved: red when the rank is more than 5 below the cap,
   yellow within 5 but not capped, green at the cap. Compare the base rank with
   `maxRank`; bonuses (`modifier`) are shown in green text but never count,
@@ -46,12 +64,13 @@ normally visible only on the Skills tab of the Character window.
   their cap once known; author-approved), lines with `maxRank <= 1`, and child
   lines (`parentSkillLineID ~= 0`), which the client reports with the same name
   and rank as their parent.
-- Keep `MAX_TRACKED` a single constant (6), applied to each type separately;
+- Keep `MAX_TRACKED` a single constant (15; 6 before 1.5.0), applied to each type separately;
   the author may change it later.
 - Skill type (author-approved): weapons are skills in the Weapon Skills
   category (6), which includes Defense and Unarmed; everything else trackable
   is "other". An icon toggle left of the gear (`INV_Sword_04` for weapons,
-  `INV_Misc_Book_09` for other skills, both 20 px like the gear, 10 px apart) switches which
+  `INV_Misc_Book_09` for other skills, both 20 px like the gear, 4 px apart since 1.5.0, so the title
+  still fits beside three icons) switches which
   type the box shows; the
   view is saved per character. The box lists each view in Skills tab order; a
   skill under a collapsed header takes its header's place and keeps its
@@ -118,7 +137,7 @@ switching, no account table.
 - In the profile: `tracked` (skill IDs or, on the classic source, names; a
   skill the character lacks is pruned at the next `SKILL_LINES_CHANGED`),
   `shown`, `position` (the box's place), `view`, `backgroundAlpha`,
-  `contentAlpha`, `boxWidth`.
+  `contentAlpha`, `boxWidth`, `scale`, `compact`, `folded`, `growUp`, `colors`.
 - Welcome messages (Dyre, 2026-11-23: "toggle off our welcome messages unless
   there is an error/problem", "A: one Toolkit switch"): Dyre's Toolkit
   2.14.0's "Welcome messages at login" (`DyresToolkit.ShowWelcome()`). When
@@ -130,7 +149,7 @@ switching, no account table.
   toolkit's account-wide lock (set from `IsLocked()` at login, changed by
   `setLocked`), and account-wide settings are in no profile; copying it would
   show a state the toolkit does not have.
-- `layout = {{"position"}, {"boxWidth"}}` (Toolkit 2.26.0 "Copy layout
+- `layout`: `position`, `boxWidth`, `scale`, `compact`, `growUp` (Toolkit 2.26.0 "Copy layout
   from"; Dyre, 2026-12-10: the box "didn't move"): the box is a
   RegisterMovable frame, not a toolkit widget, so the toolkit copies only
   the paths in this list. An older toolkit ignores the field.

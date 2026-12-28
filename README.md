@@ -2,8 +2,8 @@
 
 Track the skills you are leveling, right on your screen, in World of Warcraft:
 Forever. Weapon skills and professions are normally hidden on the Skills tab of
-the Character window. Weapon Skills Forever shows up to six weapon skills and
-six other skills as bars in a small box, so you can see at a glance when a skill is capped and it is time
+the Character window. Weapon Skills Forever shows up to 15 weapon skills and
+15 other skills as bars in a small box, so you can see at a glance when a skill is capped and it is time
 to switch weapons or move on.
 
 ## Purpose
@@ -42,8 +42,10 @@ last values seen this session, or a note until the group is opened once.
   between weapon skills and other skills, such as professions. Each view lists
   its skills in the Skills tab's order. Weapon skills are everything in the
   Skills tab's Weapon Skills group, including Defense.
-- **The gear button** opens the setup panel. Check up to **six** weapon skills
-  and **six** other skills to track. Skills are grouped as on the Skills tab. Skills with a single rank,
+- **The plus or minus button** beside the view toggle folds the box to its title
+  line, and opens it again.
+- **The gear button** opens the setup panel. Check up to **15** weapon skills
+  and **15** other skills to track. Skills are grouped as on the Skills tab. Skills with a single rank,
   such as armor proficiencies, Class Skills, and Languages are not listed.
   Group headers work like the Skills tab: click **+** to expand a group and
   **−** to collapse it, which changes the Skills tab the same way. As there, a
@@ -59,9 +61,21 @@ last values seen this session, or a note until the group is opened once.
   Dyre's Toolkit), reset its position, choose tracked skills, and set the **opacity** of the box
   background (default 50%) and of the skill rows (default 90%), and the
   **Box width** (200 to 400 pixels, default 220): long names are cut with
-  "..." at the box's edge. Layout
+  "..." at the box's edge. **Size** scales the whole box (60% to 150%).
+  **Compact rows** puts the name and value inside the bar. **Grow upward**
+  keeps the box's bottom edge in place when its height changes, instead of its
+  top edge. **Bar colors** sets the low, near cap, and capped colors. Layout
   (horizontal) and theme options are shown there as previews and are not yet
   available.
+
+### On a data bar
+
+With a data bar AddOn that shows LibDataBroker entries, such as Titan Panel or
+Bazooka, WSK adds one entry. It shows the tracked skill that went up last, or
+else the first one below its cap. The tooltip lists every tracked skill.
+Left-click shows or hides the box, and right-click opens the settings. WSK uses
+the LibDataBroker that Dyre's Toolkit, or any other AddOn, includes; without
+one there is no entry.
 
 ### With Dyre's Toolkit
 
@@ -82,7 +96,7 @@ with WSK. It gives all Dyre's AddOns one layout mode and one settings home:
   only out of combat.
 - With Dyre's Toolkit 2.10.0 or newer, WSK's settings are part of your Dyre's
   Toolkit profile: the tracked skills, the box's place, shown state and view,
-  both opacities, and the box width. On the Toolkit's settings page, copy them from another
+  both opacities, the box width and size, the row style, and the bar colors. On the Toolkit's settings page, copy them from another
   character or the Defaults, or export and import them as one line of text.
   They apply at once, with no reload. The lock stays per character, because it
   follows the Toolkit's lock.

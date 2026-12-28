@@ -53,7 +53,7 @@ the automated test method, and the in-client checklist.
   game hides the values. `/wsk debug_skills` prints `<secret>`.
 - `Core.lua` repairs `WeaponSkillsForeverDB` on load: tracked IDs are whole,
   positive, unique, and at most twice `MAX_TRACKED`, because skill types are
-  unknown before skill data arrives; `SetTracked` enforces `MAX_TRACKED` (6)
+  unknown before skill data arrives; `SetTracked` enforces `MAX_TRACKED` (15)
   per type. The saved `view` is `weapons` or `other`. It prunes tracked skills the
   character no longer has on `SKILL_LINES_CHANGED`, but never while the client
   reports zero skill lines.
@@ -115,7 +115,7 @@ the automated test method, and the in-client checklist.
   Character window.
 - `INV_Misc_Gear_01` renders on the target client, so the gear button and TOC
   icon need no runtime asset.
-- Six tracked rows fit comfortably in the box.
+- Tracked rows fit in the box.
 - `INV_Sword_04` and `INV_Misc_Book_09` render as the view toggle, which
   switches the box between weapon and other skills in Skills tab order.
 - The setup panel's +/- group headers expand and collapse groups, and the
@@ -171,7 +171,7 @@ BugGrabber report from the client did.
       Lua error.
 - [ ] The sword and book view icons render and toggle the box between weapon
       and other skills, in Skills tab order; the view survives `/reload`.
-- [ ] Track six weapon skills; the remaining weapon checkboxes are disabled while
+- [ ] Track 15 weapon skills; the remaining weapon checkboxes are disabled while
       other skills stay available, and the reverse. Untrack one; the others
       re-enable.
 - [ ] Bars: red more than 5 below the cap, yellow within 5, green at the cap;
@@ -194,8 +194,22 @@ BugGrabber report from the client did.
       Swords") and the title end in "..." inside the box; with nothing
       tracked, the hint wraps and stays inside the box. The width survives
       `/reload`, and Defaults sets it back to 220.
+- [ ] Drag the box, then switch between weapon and other skills, and fold and
+      open it: the top edge stays. Turn on Grow upward: the box does not move,
+      and from then on the bottom edge stays. The same after `/reload`.
+- [ ] A box placed with 1.4.3 or older shows in the same place after the update.
+- [ ] The minus button folds the box to its header, the plus button opens it,
+      and the title and three icons fit at width 220.
+- [ ] Compact rows show the name and value inside the bar, not overlapping.
+- [ ] The Size slider scales the box with its edge in place, with and without
+      Dyre's Toolkit; the box still drags and snaps at 60% and 150%.
+- [ ] Each bar color opens the color picker, changes the bars at once, and
+      Cancel restores it; Reset colors restores all three.
+- [ ] With a data bar AddOn and Dyre's Toolkit, the entry shows the skill that
+      went up last; its tooltip lists the tracked skills; left-click hides and
+      shows the box, and right-click opens the settings.
 - [ ] Each slider shows a gold mark at its default (Background 50%, Skill
-      rows 90%, Box width 220): the thumb's center covers the mark at the
+      rows 90%, Box width 220, Size 100%): the thumb's center covers the mark at the
       default.
 - [ ] Options > AddOns lists Weapon Skills Forever; `/wsk` opens it. Its
       show and lock checkboxes, reset button, and skill selector work and stay in

@@ -14,11 +14,16 @@ local HEADER_HEIGHT = 28
 local TRACKER_HEADER_HEIGHT = 32
 local ROW_HEIGHT = 34
 local BAR_HEIGHT = 14
+-- Compact rows: the name and value sit inside the bar.
+local COMPACT_ROW_HEIGHT = 18
+local COMPACT_BAR_HEIGHT = 16
+local COMPACT_TEXT_PAD = 4
 local LIST_ROW_HEIGHT = 24
 local LIST_ROWS = 12
 local SETTINGS_ROWS = 10
 local SETTINGS_LIST_WIDTH = 280
 local OPACITY_SLIDER_WIDTH = 200
+local SWATCH_SIZE = 18
 -- The empty hint's least height (one line), and the gap between the title
 -- and the view icon, where a long title is cut.
 local EMPTY_MIN_HEIGHT = 14
@@ -30,7 +35,6 @@ local LIST_BORDER = {
     edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
     edgeSize = 8,
 }
-local COMING_LATER = "Coming in a later version."
 -- Atlases from Blizzard's Skills tab headers (pinned SkillsFrame.xml/.lua).
 local HEADER_ATLAS = "common-button-list-collapseExpand"
 local PLUS_ATLAS = "common-button-list-plus"
@@ -43,7 +47,9 @@ local STATE_ICON_SIZE = 16
 local HEADER_FALLBACK_COLOR = {1, 1, 1, 0.08}
 -- Header icon buttons: a little larger than the title text.
 local ICON_SIZE = 20
-local ICON_GAP = 10
+-- 4, so the title still fits beside three icons at the default width.
+local ICON_GAP = 4
+local FOLD_HITBOX = 16
 local GEAR_ICON = "Interface\\Icons\\INV_Misc_Gear_01"
 -- Built-in icons, author-selected: a sword for weapons, a book for other skills.
 local VIEW_ICONS = {
@@ -62,11 +68,6 @@ local BROWN = {0.28, 0.16, 0.07}
 local CONFIG_ALPHA = 0.95
 local BAR_BACKGROUND = {0, 0, 0, 0.5}
 local BONUS_COLOR = "|cff20ff20"
-local STATUS_COLORS = {
-    low = {0.8, 0.1, 0.1},
-    near = {0.9, 0.75, 0.1},
-    capped = {0.15, 0.7, 0.2},
-}
 -- Rounded tooltip border tinted gold; both textures are built into the client.
 local BACKDROP = {
     bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
@@ -74,7 +75,9 @@ local BACKDROP = {
     tile = true, tileSize = 16, edgeSize = 16,
     insets = {left = 4, right = 4, top = 4, bottom = 4},
 }
-local DEFAULT_POINT = {point = "RIGHT", relativePoint = "RIGHT", x = -60, y = 120}
+-- Without a saved place: the top edge, or the bottom edge when growing upward.
+local DEFAULT_TOP = {point = "TOPRIGHT", relativePoint = "RIGHT", x = -60, y = 200}
+local DEFAULT_BOTTOM = {point = "BOTTOMRIGHT", relativePoint = "RIGHT", x = -60, y = 40}
 
 local tracker
 local config
@@ -135,14 +138,40 @@ end
 -- Tracker box ----------------------------------------------------------------
 
 local function ApplyPosition()
-    local position = WSK.db.position or DEFAULT_POINT
+    local position, ratio = WSK.db.position, 1
+    if not position then
+        -- Offsets are in the box's own units; the default is in screen units.
+        position, ratio = WSK.db.growUp and DEFAULT_BOTTOM or DEFAULT_TOP, 1 / WSK.db.scale
+    end
     tracker:ClearAllPoints()
-    tracker:SetPoint(position.point, UIParent, position.relativePoint, position.x, position.y)
+    tracker:SetPoint(position.point, UIParent, position.relativePoint, position.x * ratio, position.y * ratio)
+end
+
+-- Keeps one edge of the box in place when its height changes: the saved
+-- place is rewritten to hang from the top edge, or to stand on the bottom edge
+-- when growing upward. Dyre's Toolkit saves the center, which moved the box
+-- whenever the number of rows changed. Uses the box's current height, and
+-- does nothing when the saved place already has the right edge.
+local function PinEdge()
+    local position = WSK.db.position
+    local edge = WSK.db.growUp and "BOTTOM" or "TOP"
+    if not position or position.point:find(edge, 1, true) then
+        return
+    end
+    local height = tracker:GetHeight()
+    -- From the point's height on the box (0 bottom, 1 top) to the edge's.
+    local from = position.point:find("TOP", 1, true) and 1 or position.point:find("BOTTOM", 1, true) and 0 or 0.5
+    local to = WSK.db.growUp and 0 or 1
+    local side = position.point:match("LEFT") or position.point:match("RIGHT") or ""
+    WSK.db.position = {point = edge .. side, relativePoint = position.relativePoint,
+        x = position.x, y = position.y + (to - from) * height}
+    ApplyPosition()
 end
 
 local function SavePosition()
     local point, _, relativePoint, x, y = tracker:GetPoint(1)
     WSK.db.position = {point = point, relativePoint = relativePoint, x = x, y = y}
+    PinEdge()
 end
 
 -- The width inside the box's padding, from the saved box width.
@@ -153,14 +182,11 @@ end
 local function CreateRow(index)
     local row = {}
     row.name = tracker:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    row.name:SetPoint("TOPLEFT", PAD, -(TRACKER_HEADER_HEIGHT + (index - 1) * ROW_HEIGHT))
     row.name:SetJustifyH("LEFT")
     -- One line, cut with "..." at the box's edge rather than spilling out.
     row.name:SetWordWrap(false)
     row.name:SetWidth(InnerWidth())
     row.bar = CreateFrame("StatusBar", nil, tracker)
-    row.bar:SetPoint("TOPLEFT", row.name, "BOTTOMLEFT", 0, -3)
-    row.bar:SetSize(InnerWidth(), BAR_HEIGHT)
     -- A plain color texture as the fill, tinted by status: no texture file needed.
     local fill = row.bar:CreateTexture(nil, "ARTWORK")
     fill:SetColorTexture(1, 1, 1, 1)
@@ -168,10 +194,12 @@ local function CreateRow(index)
     local background = row.bar:CreateTexture(nil, "BACKGROUND")
     background:SetAllPoints()
     background:SetColorTexture(unpack(BAR_BACKGROUND))
+    -- The compact row's name: on the bar, because the bar covers the box's text.
+    row.barName = row.bar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    row.barName:SetJustifyH("LEFT")
+    row.barName:SetWordWrap(false)
     row.text = row.bar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    row.text:SetPoint("CENTER")
     row.text:SetWordWrap(false)
-    row.text:SetWidth(InnerWidth())
     -- The bar's alpha also covers its fill, background, and text.
     row.name:SetAlpha(WSK.db.contentAlpha)
     row.bar:SetAlpha(WSK.db.contentAlpha)
@@ -179,14 +207,38 @@ local function CreateRow(index)
     return row
 end
 
-local function ShowRow(row, shown)
-    if shown then
-        row.name:Show()
-        row.bar:Show()
+-- Places a row's parts for the row style: the name above the bar with the
+-- value centered on it, or (compact) both inside the bar.
+local function LayOutRow(row, index)
+    local inner, compact = InnerWidth(), WSK.db.compact
+    local top = -(TRACKER_HEADER_HEIGHT + (index - 1) * (compact and COMPACT_ROW_HEIGHT or ROW_HEIGHT))
+    row.name:ClearAllPoints()
+    row.bar:ClearAllPoints()
+    row.text:ClearAllPoints()
+    row.barName:ClearAllPoints()
+    row.name:SetPoint("TOPLEFT", PAD, top)
+    row.name:SetWidth(inner)
+    if compact then
+        row.bar:SetPoint("TOPLEFT", PAD, top)
+        row.bar:SetSize(inner, COMPACT_BAR_HEIGHT)
+        -- Width 0: as wide as the value; the name takes the rest.
+        row.text:SetWidth(0)
+        row.text:SetPoint("RIGHT", -COMPACT_TEXT_PAD, 0)
+        row.barName:SetPoint("LEFT", COMPACT_TEXT_PAD, 0)
+        row.barName:SetPoint("RIGHT", row.text, "LEFT", -COMPACT_TEXT_PAD, 0)
     else
-        row.name:Hide()
-        row.bar:Hide()
+        row.bar:SetPoint("TOPLEFT", row.name, "BOTTOMLEFT", 0, -3)
+        row.bar:SetSize(inner, BAR_HEIGHT)
+        row.text:SetWidth(inner)
+        row.text:SetPoint("CENTER")
+        row.barName:SetPoint("LEFT", COMPACT_TEXT_PAD, 0)
     end
+end
+
+local function ShowRow(row, shown)
+    row.name:SetShown(shown and not WSK.db.compact)
+    row.barName:SetShown(shown and WSK.db.compact)
+    row.bar:SetShown(shown)
 end
 
 local function BarText(skill)
@@ -207,35 +259,108 @@ local function ApplyOpacity()
     tracker.empty:SetAlpha(WSK.db.contentAlpha)
 end
 
--- The saved box width, live: the box, each row's name, bar, and value, and
--- the empty hint.
-local function ApplyWidth()
-    local inner = InnerWidth()
+-- The saved size, box width, and row style, live.
+local function ApplySize()
+    tracker:SetScale(WSK.db.scale)
     tracker:SetWidth(WSK.db.boxWidth)
-    for _, row in ipairs(rows) do
-        row.name:SetWidth(inner)
-        row.bar:SetWidth(inner)
-        row.text:SetWidth(inner)
+    for index, row in ipairs(rows) do
+        LayOutRow(row, index)
     end
-    tracker.empty:SetWidth(inner)
+    tracker.empty:SetWidth(InnerWidth())
+end
+
+-- The data bar entry -----------------------------------------------------------
+-- A LibDataBroker data source, for data bar AddOns. WSK ships no library: it
+-- uses the one Dyre's Toolkit, or any other AddOn, has loaded by login.
+
+local dataBar
+-- Each tracked skill's last rank, and the one that went up last: the skill
+-- the player is leveling now.
+local lastRanks, leveling = {}, nil
+
+local function DataBarSkill(skills)
+    for _, skill in ipairs(skills) do
+        if lastRanks[skill.id] and skill.rank > lastRanks[skill.id] then
+            leveling = skill.id
+        end
+        lastRanks[skill.id] = skill.rank
+    end
+    local uncapped
+    for _, skill in ipairs(skills) do
+        if skill.id == leveling then
+            return skill
+        end
+        if not uncapped and WSK.SkillStatus(skill.rank, skill.maxRank) ~= "capped" then
+            uncapped = skill
+        end
+    end
+    return uncapped or skills[1]
+end
+
+local function RefreshDataBar(skills)
+    if not dataBar then
+        return
+    end
+    local skill = DataBarSkill(skills)
+    dataBar.text = skill and (skill.name .. " " .. BarText(skill)) or "No skills tracked"
+end
+
+local function ShowDataBarTooltip(tooltip)
+    tooltip:AddLine(TITLE)
+    for _, skill in ipairs(WSK.OrderSkills(WSK.GetTracked())) do
+        local color = WSK.db.colors[WSK.SkillStatus(skill.rank, skill.maxRank)]
+        tooltip:AddDoubleLine(skill.name, BarText(skill), 1, 1, 1, color[1], color[2], color[3])
+    end
+    tooltip:AddLine(WSK.db.shown and "Left-click: hide the skill box" or "Left-click: show the skill box", 1, 1, 1)
+    tooltip:AddLine("Right-click: settings", 1, 1, 1)
+end
+
+local function CreateDataBar()
+    if type(LibStub) ~= "table" and type(LibStub) ~= "function" then
+        return
+    end
+    local broker = LibStub("LibDataBroker-1.1", true)
+    if not broker then
+        return
+    end
+    dataBar = broker:NewDataObject("WeaponSkillsForever", {
+        type = "data source",
+        label = TITLE,
+        text = "",
+        icon = VIEW_ICONS.weapons,
+        OnClick = function(_, button)
+            if button == "RightButton" then
+                WSK.OpenSettings()
+            elseif WSK.db.shown then
+                WSK.HideTracker(true)
+            else
+                WSK.ShowTracker()
+            end
+        end,
+        OnTooltipShow = ShowDataBarTooltip,
+    })
 end
 
 -- The box shows one type at a time, in Skills tab order.
 local function RefreshTracker()
     ApplyOpacity()
-    ApplyWidth()
+    ApplySize()
+    local folded = WSK.db.folded
+    local rowHeight = WSK.db.compact and COMPACT_ROW_HEIGHT or ROW_HEIGHT
     local view = WSK.GetView()
     local shown = 0
     local tracked = WSK.GetTracked()
     local skills = WSK.OrderSkills(tracked)
     for _, skill in ipairs(skills) do
-        if WSK.SkillType(skill) == view then
+        if not folded and WSK.SkillType(skill) == view then
             shown = shown + 1
             local row = rows[shown] or CreateRow(shown)
+            LayOutRow(row, shown)
             row.name:SetText(skill.name)
+            row.barName:SetText(skill.name)
             row.bar:SetMinMaxValues(0, skill.maxRank)
             row.bar:SetValue(math.min(skill.rank, skill.maxRank))
-            row.bar:SetStatusBarColor(unpack(STATUS_COLORS[WSK.SkillStatus(skill.rank, skill.maxRank)]))
+            row.bar:SetStatusBarColor(unpack(WSK.db.colors[WSK.SkillStatus(skill.rank, skill.maxRank)]))
             row.text:SetText(BarText(skill))
             row.skillID = skill.id
             ShowRow(row, true)
@@ -246,7 +371,11 @@ local function RefreshTracker()
         ShowRow(rows[index], false)
     end
     tracker.view:SetNormalTexture(VIEW_ICONS[view])
-    if shown == 0 then
+    SetStateIcon(tracker.fold.icon, folded)
+    if folded then
+        tracker.empty:Hide()
+        tracker:SetHeight(TRACKER_HEADER_HEIGHT)
+    elseif shown == 0 then
         -- Tracked skills the client hides (secret values, none seen plain
         -- this session) are kept, and the hint says so.
         local hidden = false
@@ -264,8 +393,14 @@ local function RefreshTracker()
         tracker:SetHeight(TRACKER_HEADER_HEIGHT + 2 * PAD + math.max(EMPTY_MIN_HEIGHT, hintHeight))
     else
         tracker.empty:Hide()
-        tracker:SetHeight(TRACKER_HEADER_HEIGHT + shown * ROW_HEIGHT + PAD)
+        tracker:SetHeight(TRACKER_HEADER_HEIGHT + shown * rowHeight + PAD)
     end
+    -- Not before the client lists skills: an older saved place is the center
+    -- of the box with its rows, so its edge needs their height.
+    if #skills > 0 or WSK.CountSkillLines() > 0 then
+        PinEdge()
+    end
+    RefreshDataBar(skills)
 end
 
 local function CreateTracker()
@@ -280,7 +415,10 @@ local function CreateTracker()
     -- and the grid), and saves the box; without it, the box moves on its own.
     local toolkit = WSK.toolkit
     if toolkit then
-        toolkit.RegisterMovable(tracker, function(position) WSK.db.position = position end)
+        toolkit.RegisterMovable(tracker, function(position)
+            WSK.db.position = position
+            PinEdge()
+        end)
     end
     tracker:SetScript("OnDragStart", function(self)
         if toolkit then
@@ -318,10 +456,35 @@ local function CreateTracker()
     tracker.view:SetSize(ICON_SIZE, ICON_SIZE)
     tracker.view:SetPoint("RIGHT", tracker.gear, "LEFT", -ICON_GAP, 0)
     tracker.view:SetHighlightTexture(HIGHLIGHT, "ADD")
+    -- Folds the box to its header, and opens it again, left of the view icon.
+    tracker.fold = CreateFrame("Button", nil, tracker)
+    tracker.fold:SetSize(FOLD_HITBOX, ICON_SIZE)
+    tracker.fold:SetPoint("RIGHT", tracker.view, "LEFT", -ICON_GAP, 0)
+    tracker.fold:SetHighlightTexture(HIGHLIGHT, "ADD")
+    tracker.fold.icon = tracker.fold:CreateTexture(nil, "ARTWORK")
+    tracker.fold.icon:SetPoint("CENTER")
+    tracker.fold:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+        GameTooltip:SetText(WSK.db.folded and "WSK: Open the box" or "WSK: Fold the box")
+        GameTooltip:AddLine(WSK.db.folded and "Click to show your skills again."
+            or "Click to shrink the box to this one line.", 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+    tracker.fold:SetScript("OnLeave", function()
+        GameTooltip:Hide()
+    end)
+    tracker.fold:SetScript("OnClick", function(self)
+        WSK.SetFolded(not WSK.db.folded)
+        if GameTooltip:IsOwned(self) then
+            self:GetScript("OnEnter")(self)
+        end
+    end)
     -- The title stops before the icons, cut with "..." if the box is narrow.
-    tracker.title:SetPoint("RIGHT", tracker.view, "LEFT", -TITLE_GAP, 0)
+    tracker.title:SetPoint("RIGHT", tracker.fold, "LEFT", -TITLE_GAP, 0)
     tracker.title:SetJustifyH("LEFT")
     tracker.view:SetScript("OnClick", function(self)
+        -- A folded box opens too, so the click shows something.
+        WSK.db.folded = false
         WSK.ToggleView()
         local onEnter = self:GetScript("OnEnter")
         if GameTooltip:IsOwned(self) and onEnter then
@@ -602,6 +765,10 @@ local function WidthLabel()
     return string.format("Box width: %d", WSK.db.boxWidth)
 end
 
+local function ScaleLabel()
+    return string.format("Size: %d%%", math.floor(WSK.db.scale * 100 + 0.5))
+end
+
 local function UpdateOpacitySliders()
     for _, slider in ipairs(settings.opacity) do
         slider.updating = true
@@ -615,6 +782,22 @@ local function UpdateOpacitySliders()
         width:SetValue(WSK.db.boxWidth)
         width.updating = false
         width.label:SetText(WidthLabel())
+    end
+    local scale = settings.scale
+    if scale then
+        scale.updating = true
+        scale:SetValue(WSK.db.scale)
+        scale.updating = false
+        scale.label:SetText(ScaleLabel())
+    end
+end
+
+-- The checkboxes and color swatches of the box's look, from saved values.
+local function UpdateLookControls()
+    settings.compact:SetChecked(WSK.db.compact)
+    settings.growUp:SetChecked(WSK.db.growUp)
+    for key, swatch in pairs(settings.colors) do
+        swatch.color:SetColorTexture(unpack(WSK.db.colors[key]))
     end
 end
 
@@ -663,6 +846,64 @@ local function WidthSlider(parent, x, y)
     return slider
 end
 
+-- The size slider: the whole box's scale, as the opacity sliders.
+local function ScaleSlider(parent, x, y)
+    local limits = WSK.BOX_SCALE
+    local label = parent:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    label:SetPoint("TOPLEFT", x, y)
+    local slider = CreateFrame("Slider", nil, parent, "MinimalSliderTemplate")
+    slider:SetPoint("TOPLEFT", x, y - 20)
+    slider:SetWidth(OPACITY_SLIDER_WIDTH)
+    slider:SetMinMaxValues(limits.min, limits.max)
+    slider:SetValueStep(limits.step)
+    slider:SetObeyStepOnDrag(true)
+    slider.label = label
+    slider:SetScript("OnValueChanged", function(self, value)
+        if not self.updating then
+            WSK.SetBoxScale(value)
+        end
+    end)
+    AddDefaultTick(slider, limits.min, limits.max, limits.default)
+    return slider
+end
+
+-- Opens the game's color picker for one bar color. Changes show at once, and
+-- the picker's Cancel button restores the color it opened with.
+local function PickColor(key)
+    local before = WSK.db.colors[key]
+    ColorPickerFrame:SetupColorPickerAndShow({
+        r = before[1], g = before[2], b = before[3],
+        hasOpacity = false,
+        swatchFunc = function()
+            WSK.SetColor(key, ColorPickerFrame:GetColorRGB())
+        end,
+        cancelFunc = function()
+            WSK.SetColor(key, before[1], before[2], before[3])
+        end,
+    })
+end
+
+local function ColorSwatch(parent, x, y, key, text)
+    local swatch = CreateFrame("Button", nil, parent)
+    swatch:SetSize(SWATCH_SIZE, SWATCH_SIZE)
+    swatch:SetPoint("TOPLEFT", x, y)
+    local edge = swatch:CreateTexture(nil, "BACKGROUND")
+    edge:SetAllPoints()
+    edge:SetColorTexture(GOLD[1], GOLD[2], GOLD[3])
+    swatch.color = swatch:CreateTexture(nil, "ARTWORK")
+    swatch.color:SetPoint("CENTER")
+    swatch.color:SetSize(SWATCH_SIZE - 2, SWATCH_SIZE - 2)
+    swatch.text = parent:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    swatch.text:SetPoint("LEFT", swatch, "RIGHT", 4, 0)
+    swatch.text:SetText(text)
+    swatch:SetScript("OnClick", function() PickColor(key) end)
+    if type(ColorPickerFrame) ~= "table" or type(ColorPickerFrame.SetupColorPickerAndShow) ~= "function" then
+        swatch:Disable()
+        swatch.text:SetTextColor(0.5, 0.5, 0.5)
+    end
+    return swatch
+end
+
 -- A labelled MinimalSliderTemplate slider (Blizzard's settings slider) for one
 -- opacity setting.
 local function OpacitySlider(parent, x, y, key, labelText)
@@ -694,6 +935,7 @@ local function RefreshSettings()
         settings.locked:SetChecked(WSK.db.locked)
     end
     UpdateOpacitySliders()
+    UpdateLookControls()
     RebuildSelector(settings.selector)
 end
 
@@ -750,32 +992,49 @@ local function CreateSettings()
     settings.selector = CreateSelector(settings, left, listTop, SETTINGS_LIST_WIDTH, SETTINGS_ROWS, pagerTop)
 
     SettingsHeading(settings, column, -56, "Layout")
-    settings.vertical = DisabledChoice(settings, column, -80, "Vertical", true)
-    settings.horizontal = DisabledChoice(settings, column, -108, "Horizontal", false)
-    local layoutNote = settings:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    layoutNote:SetPoint("TOPLEFT", column + 4, -138)
-    layoutNote:SetText(COMING_LATER)
+    settings.compact = SettingsCheck(settings, column, -78, "Compact rows")
+    settings.compact:SetScript("OnClick", function(self)
+        WSK.SetCompact(self:GetChecked() and true or false)
+    end)
+    settings.growUp = SettingsCheck(settings, column, -102, "Grow upward")
+    settings.growUp:SetScript("OnClick", function(self)
+        WSK.SetGrowUp(self:GetChecked() and true or false)
+    end)
+    settings.vertical = DisabledChoice(settings, column, -126, "Vertical", true)
+    settings.horizontal = DisabledChoice(settings, column + 100, -126, "Horizontal (later)", false)
 
-    SettingsHeading(settings, column, -184, "Theme")
-    settings.theme = DisabledChoice(settings, column, -208, "Classic gold", true)
-    local themeNote = settings:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-    themeNote:SetPoint("TOPLEFT", column + 4, -238)
-    themeNote:SetText("More themes are planned. " .. COMING_LATER)
-
-    SettingsHeading(settings, column, -280, "Opacity")
-    settings.opacity = {
-        OpacitySlider(settings, column, -306, "backgroundAlpha", "Background"),
-        OpacitySlider(settings, column, -360, "contentAlpha", "Skill rows"),
+    SettingsHeading(settings, column, -160, "Bar colors")
+    settings.colors = {
+        low = ColorSwatch(settings, column + 4, -184, "low", "Low"),
+        near = ColorSwatch(settings, column + 74, -184, "near", "Near cap"),
+        capped = ColorSwatch(settings, column + 174, -184, "capped", "Capped"),
     }
-    SettingsHeading(settings, column, -424, "Size")
-    settings.width = WidthSlider(settings, column, -450)
+    settings.resetColors = CreateFrame("Button", nil, settings, BUTTON_TEMPLATE)
+    settings.resetColors:SetSize(140, 22)
+    settings.resetColors:SetText("Reset colors")
+    settings.resetColors:SetPoint("TOPLEFT", column + 4, -210)
+    settings.resetColors:SetScript("OnClick", function()
+        WSK.ResetColors()
+    end)
+
+    SettingsHeading(settings, column, -244, "Size and opacity")
+    settings.scale = ScaleSlider(settings, column, -268)
+    settings.width = WidthSlider(settings, column, -314)
+    settings.opacity = {
+        OpacitySlider(settings, column, -360, "backgroundAlpha", "Background"),
+        OpacitySlider(settings, column, -406, "contentAlpha", "Skill rows"),
+    }
+
+    SettingsHeading(settings, column, -454, "Theme")
+    settings.theme = DisabledChoice(settings, column, -476, "Classic gold (more later)", true)
+    UpdateLookControls()
     UpdateOpacitySliders()
 
     -- Called by the Settings panel each time this category is shown.
     settings.OnRefresh = RefreshSettings
-    -- Called by the Settings panel's Defaults button: opacities only, so tracked
-    -- skills and the box position are kept.
-    settings.OnDefault = WSK.ResetOpacity
+    -- Called by the Settings panel's Defaults button: the box's look only, so
+    -- tracked skills and the box position are kept.
+    settings.OnDefault = WSK.ResetAppearance
     settings:SetScript("OnShow", RefreshSettings)
     -- Under Dyre's Toolkit's "Dyre's AddOns" home when it is there.
     local home = WSK.toolkit and WSK.toolkit.SettingsCategory()
@@ -794,6 +1053,7 @@ function WSK.InitializeUI()
         return
     end
     CreateTracker()
+    CreateDataBar()
     CreateConfig()
     CreateSettings()
     RefreshTracker()
@@ -813,12 +1073,44 @@ function WSK.RefreshUI()
             settings.locked:SetChecked(WSK.db.locked)
         end
         UpdateOpacitySliders()
+        UpdateLookControls()
     end
     for _, selector in ipairs(selectors) do
         if selector.parent:IsVisible() then
             RebuildSelector(selector)
         end
     end
+end
+
+-- Which edge stays in place. The box does not move: a box at its default place
+-- gets that place saved first, then the edge changes from there.
+function WSK.SetGrowUp(enabled)
+    enabled = enabled == true
+    if enabled ~= WSK.db.growUp and not WSK.db.position then
+        local default = WSK.db.growUp and DEFAULT_BOTTOM or DEFAULT_TOP
+        WSK.db.position = {point = default.point, relativePoint = default.relativePoint,
+            x = default.x / WSK.db.scale, y = default.y / WSK.db.scale}
+    end
+    WSK.db.growUp = enabled
+    PinEdge()
+    WSK.RefreshUI()
+end
+
+-- Changes the box's size with its saved edge in place: the saved offsets are
+-- in the box's own units, so they change the other way.
+function WSK.SetBoxScale(value)
+    local before = WSK.db.scale
+    WSK.db.scale = WSK.ClampScale(value)
+    PinEdge()
+    local position = WSK.db.position
+    if position then
+        local ratio = before / WSK.db.scale
+        WSK.db.position = {point = position.point, relativePoint = position.relativePoint,
+            x = position.x * ratio, y = position.y * ratio}
+    end
+    tracker:SetScale(WSK.db.scale)
+    ApplyPosition()
+    WSK.RefreshUI()
 end
 
 function WSK.ToggleConfig()

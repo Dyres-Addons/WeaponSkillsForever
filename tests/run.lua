@@ -306,6 +306,10 @@ local function fixture(options)
             return self.thumb
         end
         function object:SetHeight(height) self.height = height end
+        function object:GetHeight() return self.height or 0 end
+        function object:SetScale(scale) self.scale = scale end
+        function object:GetScale() return self.scale or 1 end
+        function object:SetShown(shown) if shown then self:Show() else self:Hide() end end
         function object:SetWordWrap(value) self.wordWrap = value end
         -- A rough measure for wrapped text: 5 pixels a letter, 12 a line.
         function object:GetStringHeight()
@@ -459,7 +463,7 @@ local function fixture(options)
             -- own page that Core.lua builds at PLAYER_LOGIN (2.16.0 and later:
             -- HomeCategory from Settings.lua, then a settings link) are stubs.
             local tkns = {InitializeSettings = function() end, InitializeMinimap = function() end,
-                          HomeCategory = function() end}
+                          HomeCategory = function() end, ApplyNameplateRange = function() end}
             for _, file in ipairs({"Core.lua", "Profiles.lua"}) do
                 local chunk = loadfile(TOOLKIT_DIR .. file)
                 assert(chunk, "toolkit file " .. TOOLKIT_DIR .. file)
@@ -476,9 +480,31 @@ local function fixture(options)
         end
         env.DyresToolkit = toolkit
     end
+    -- LibDataBroker, as a data bar AddOn or Dyre's Toolkit loads it.
+    if options.broker then
+        local broker = {NewDataObject = function(_, name, object)
+            state.dataBarName, state.dataBar = name, object
+            return object
+        end}
+        env.LibStub = function(name, silent)
+            equal(silent, true, "a missing library is no error")
+            return name == "LibDataBroker-1.1" and options.broker ~= "missing" and broker or nil
+        end
+    end
+    -- The game's color picker: setup calls swatchFunc once, as in client.
+    if options.colorPicker ~= false then
+        env.ColorPickerFrame = {
+            GetColorRGB = function(self) return self.r, self.g, self.b end,
+            SetupColorPickerAndShow = function(self, info)
+                self.info, self.r, self.g, self.b = info, info.r, info.g, info.b
+                info.swatchFunc()
+            end,
+        }
+    end
     env.GameTooltip = widget("Tooltip")
     function env.GameTooltip:SetOwner(owner, anchor) self.owner, self.anchor = owner, anchor end
     function env.GameTooltip:IsOwned(owner) return self.owner == owner and self.shown end
+    function env.GameTooltip:AddDoubleLine(...) self.doubles = self.doubles or {}; self.doubles[#self.doubles + 1] = {...} end
     function env.GameTooltip:AddLine(...) self.lines = self.lines or {}; self.lines[#self.lines + 1] = {...} end
 
     function state.emit(event, ...)
@@ -735,7 +761,7 @@ test("saved settings are repaired on load", function()
     local state = fixture({db = {tracked = {43, 43, "", "  ", true, {}, 1.5, -2, 44, 173, 95, 333, 54, 356, 185},
         shown = "yes", locked = 1, position = {point = "TOP"}}})
     same(state.wsk.db.tracked, {43, 44, 173, 95, 333, 54, 356, 185},
-        "deduplicated, whole positive IDs or names, at most 6 of each type")
+        "deduplicated, whole positive IDs or names, no more than the limit")
     equal(state.wsk.db.shown, true)
     equal(state.wsk.db.locked, false)
     equal(state.wsk.db.position, nil)
@@ -744,21 +770,27 @@ end)
 test("missing saved settings start empty and shown", function()
     local state = fixture()
     same(state.wsk.db, {tracked = {}, shown = true, locked = false, view = "weapons",
-        backgroundAlpha = 0.5, contentAlpha = 0.9, boxWidth = 220})
+        backgroundAlpha = 0.5, contentAlpha = 0.9, boxWidth = 220,
+        scale = 1, compact = false, folded = false, growUp = false,
+        colors = {low = {0.8, 0.1, 0.1}, near = {0.9, 0.75, 0.1}, capped = {0.15, 0.7, 0.2}}})
 end)
-test("saved settings keep at most twelve IDs and a valid view", function()
+test("saved settings keep at most thirty IDs and a valid view", function()
     local ids = {}
-    for id = 1, 20 do ids[id] = 5000 + id end
+    for id = 1, 40 do ids[id] = 5000 + id end
     local state = fixture({db = {tracked = ids, view = "sideways"}})
-    equal(#state.wsk.db.tracked, 12)
+    equal(#state.wsk.db.tracked, 30)
     equal(state.wsk.db.view, "weapons")
     equal(fixture({db = {view = "other"}}).wsk.db.view, "other")
 end)
 
 -- Tracking ---------------------------------------------------------------------
 
-test("tracking is limited to six weapon skills, with a clear message", function()
+test("up to 15 skills of each type can be tracked", function()
+    equal(fixture().wsk.MAX_TRACKED, 15)
+end)
+test("tracking is limited per type, with a clear message", function()
     local state = fixture()
+    state.wsk.MAX_TRACKED = 6
     for _, id in ipairs({43, 44, 173, 95, 54, 136}) do
         equal(state.wsk.SetTracked(id, true), true)
     end
@@ -875,7 +907,7 @@ test("header icon buttons are 20 pixels, a little larger than the title", functi
         equal(button.width, 20)
         equal(button.height, 20)
     end
-    same(state.tracker.view.points[1], {"RIGHT", state.tracker.gear, "LEFT", -10, 0})
+    same(state.tracker.view.points[1], {"RIGHT", state.tracker.gear, "LEFT", -4, 0})
 end)
 test("the view toggle switches the box between weapon and other skills", function()
     local state = fixture({db = {tracked = {43, 333}}})
@@ -957,7 +989,7 @@ test("saved position is applied at login and reset restores the default", functi
     same(state.tracker.points[#state.tracker.points], {"TOP", state.env.UIParent, "TOP", 1, -2})
     state.wsk.HandleCommand("reset")
     equal(state.wsk.db.position, nil)
-    same(state.tracker.points[#state.tracker.points], {"RIGHT", state.env.UIParent, "RIGHT", -60, 120})
+    same(state.tracker.points[#state.tracker.points], {"TOPRIGHT", state.env.UIParent, "RIGHT", -60, 200})
 end)
 test("hide and show persist", function()
     local state = fixture()
@@ -994,7 +1026,7 @@ test("setup panel lists groups and ranked skills with checkboxes", function()
     end
     contains(table.concat(labels, "|"), "Weapon Skills|Swords  (297 / 300)|Axes  (120 / 300)")
     contains(table.concat(labels, "|"), "Professions|Enchanting  (72 / 75)")
-    contains(state.config.count.text, "Weapons 1 of 6, other skills 0 of 6")
+    contains(state.config.count.text, "Weapons 1 of 15, other skills 0 of 15")
     local checks = listRows(state)
     equal(checks[1].shown, false, "group header row has no checkbox")
     equal(checks[2].checked, true, "Swords tracked")
@@ -1014,6 +1046,7 @@ test("checking and unchecking in the setup panel updates tracking and bars", fun
 end)
 test("at the limit, unchecked skills are disabled and tracked ones stay enabled", function()
     local state = fixture({db = {tracked = {43, 44, 173, 95, 54, 136}}})
+    state.wsk.MAX_TRACKED = 6
     state.wsk.HandleCommand("config")
     local checks = listRows(state)
     equal(checks[2].enabled, true, "tracked Swords can be unchecked")
@@ -1131,7 +1164,7 @@ test("a collapsed group hides all its skills, tracked or not, like the Skills ta
     end
     same(state.wsk.GetTracked(), {43, 95, 356}, "still tracked")
     equal(#trackedRows(state), 2, "tracked weapon skills stay in the box")
-    contains(state.config.count.text, "Weapons 2 of 6, other skills 1 of 6")
+    contains(state.config.count.text, "Weapons 2 of 15, other skills 1 of 15")
     same(state.expanded, {}, "WSK never expands or collapses a header on its own")
 end)
 test("clicking + expands and - collapses that group, as on the Skills tab", function()
@@ -1235,7 +1268,7 @@ end)
 test("settings page embeds the same skill selector", function()
     local state = fixture({db = {tracked = {43}}})
     state.settings.OnRefresh()
-    contains(state.settings.selector.count.text, "Weapons 1 of 6, other skills 0 of 6")
+    contains(state.settings.selector.count.text, "Weapons 1 of 15, other skills 0 of 15")
     local checks = {}
     for _, row in ipairs(state.settings.selector.rows) do
         if row.check.shown then checks[#checks + 1] = row end
@@ -1263,14 +1296,16 @@ end)
 test("layout and theme choices are shown but disabled", function()
     local state = fixture()
     local checks = settingsChecks(state)
-    for _, name in ipairs({"Vertical", "Horizontal", "Classic gold"}) do
+    for _, name in ipairs({"Vertical", "Horizontal (later)", "Classic gold (more later)"}) do
         equal(checks[name].enabled, false, name .. " disabled")
     end
     equal(checks["Vertical"].checked, true)
-    equal(checks["Horizontal"].checked, false)
-    equal(checks["Classic gold"].checked, true)
+    equal(checks["Horizontal (later)"].checked, false)
+    equal(checks["Classic gold (more later)"].checked, true)
     same(state.wsk.db, {tracked = {}, shown = true, locked = false, view = "weapons",
-        backgroundAlpha = 0.5, contentAlpha = 0.9, boxWidth = 220}, "nothing saved for layout or theme")
+        backgroundAlpha = 0.5, contentAlpha = 0.9, boxWidth = 220,
+        scale = 1, compact = false, folded = false, growUp = false,
+        colors = {low = {0.8, 0.1, 0.1}, near = {0.9, 0.75, 0.1}, capped = {0.15, 0.7, 0.2}}}, "nothing saved for layout or theme")
 end)
 
 -- Opacity settings -----------------------------------------------------------
@@ -1322,7 +1357,7 @@ test("refreshing the settings page does not count as a user change", function()
     equal(calls, 0)
     near(state.settings.opacity[1].value, 0.4)
 end)
-test("the Settings Defaults button resets opacities only", function()
+test("the Settings Defaults button resets the look only", function()
     local state = fixture({db = {tracked = {43}, locked = true, backgroundAlpha = 0.1, contentAlpha = 0.3,
         position = {point = "TOP", relativePoint = "TOP", x = 1, y = 2}}})
     state.settings.OnDefault()
@@ -1392,6 +1427,7 @@ test("classic Defense takes its bonus from the skill line, as Classic's Skills f
 end)
 test("classic tracking keeps 6 weapon and 6 other skills, by name", function()
     local state = fixture({legacy = true})
+    state.wsk.MAX_TRACKED = 6
     for _, name in ipairs({"Swords", "Axes", "Daggers", "Defense", "Maces", "Staves"}) do
         equal(state.wsk.SetTracked(name, true), true, name)
     end
@@ -1575,15 +1611,17 @@ end)
 test("long titles and values are cut, not spilled", function()
     local state = fixture({db = {tracked = {43}}})
     equal(state.tracker.title.wordWrap, false)
-    same(state.tracker.title.points[#state.tracker.title.points], {"RIGHT", state.tracker.view, "LEFT", -4, 0},
+    same(state.tracker.title.points[#state.tracker.title.points], {"RIGHT", state.tracker.fold, "LEFT", -4, 0},
         "the title stops before the icons")
     local bar = trackedRows(state)[1]
+    local value
     for _, child in ipairs(bar.children) do
         if child.kind == "FontString" then
             equal(child.wordWrap, false)
-            equal(child.width, 200)
+            value = child
         end
     end
+    equal(value.width, 200)
 end)
 test("saved box widths are rounded to 10 and kept from 200 to 400", function()
     for _, case in ipairs({{999, 400}, {123, 200}, {255, 260}, {300, 300}, {"wide", 220}, {0 / 0, 220}}) do
@@ -1673,11 +1711,172 @@ test("the box width is part of the Dyre's Toolkit profile", function()
     equal(state.tracker.width, 380, "applied live")
 end)
 
+-- Edge, fold, compact rows, size, colors, and the data bar -------------------------
+
+test("a center place becomes the top edge, and the top stays when rows change", function()
+    local state = fixture({db = {tracked = {43, 44}, view = "weapons",
+        position = {point = "CENTER", relativePoint = "BOTTOMLEFT", x = 320, y = 256}}})
+    local height = 32 + 2 * 34 + 10
+    equal(state.tracker.height, height)
+    local pinned = {point = "TOP", relativePoint = "BOTTOMLEFT", x = 320, y = 256 + height / 2}
+    same(state.wsk.db.position, pinned, "the box shows where it showed before")
+    state.wsk.ToggleView()
+    state.wsk.SetTracked(333, true)
+    state.wsk.SetFolded(true)
+    same(state.wsk.db.position, pinned, "nothing moves the top edge")
+    same(state.tracker.points[#state.tracker.points], {"TOP", state.env.UIParent, "BOTTOMLEFT", 320, 256 + height / 2})
+end)
+test("a center place waits until the client lists skills", function()
+    local all = defaultSkills()
+    local position = {point = "CENTER", relativePoint = "BOTTOMLEFT", x = 320, y = 256}
+    local state = fixture({skills = {}, db = {tracked = {43, 44}, position = position}})
+    same(state.wsk.db.position, position)
+    state.skills = all
+    state.emit("SKILL_LINES_CHANGED")
+    equal(state.wsk.db.position.point, "TOP")
+    equal(state.wsk.db.position.y, 256 + (32 + 2 * 34 + 10) / 2)
+end)
+test("Grow upward keeps the bottom edge, and switching does not move the box", function()
+    local state = fixture({db = {tracked = {43}, position = {point = "TOPLEFT", relativePoint = "TOPLEFT", x = 5, y = -10}}})
+    state.settings.growUp:SetChecked(true)
+    state.fire(state.settings.growUp, "OnClick")
+    equal(state.wsk.db.growUp, true)
+    local bottom = {point = "BOTTOMLEFT", relativePoint = "TOPLEFT", x = 5, y = -10 - (32 + 34 + 10)}
+    same(state.wsk.db.position, bottom)
+    state.wsk.SetTracked(44, true)
+    same(state.wsk.db.position, bottom, "more rows go up from the same bottom edge")
+    local fresh = fixture()
+    fresh.wsk.SetGrowUp(true)
+    same(fresh.wsk.db.position, {point = "BOTTOMRIGHT", relativePoint = "RIGHT", x = -60, y = 200 - fresh.tracker.height},
+        "a box at its default place stays too")
+end)
+test("the fold button shrinks the box to its header and opens it again", function()
+    local state = fixture({db = {tracked = {43, 44}}})
+    local open = state.tracker.height
+    state.fire(state.tracker.fold, "OnEnter")
+    equal(state.env.GameTooltip.text, "WSK: Fold the box")
+    state.fire(state.tracker.fold, "OnClick")
+    equal(state.wsk.db.folded, true)
+    equal(state.env.GameTooltip.text, "WSK: Open the box", "the tooltip follows the click")
+    equal(state.tracker.height, 32)
+    equal(#trackedRows(state), 0)
+    equal(state.tracker.empty:IsShown(), false)
+    state.fire(state.tracker.fold, "OnClick")
+    equal(state.tracker.height, open)
+    equal(#trackedRows(state), 2)
+    state.wsk.SetFolded(true)
+    state.fire(state.tracker.view, "OnClick")
+    equal(state.wsk.db.folded, false, "the view icon opens a folded box")
+    equal(state.wsk.db.view, "other")
+end)
+test("compact rows put the name and value in the bar", function()
+    local state = fixture({db = {tracked = {43, 44}}})
+    state.settings.compact:SetChecked(true)
+    state.fire(state.settings.compact, "OnClick")
+    equal(state.tracker.height, 32 + 2 * 18 + 10)
+    local function shownNames()
+        local count = 0
+        for _, name in ipairs(rowNames(state)) do
+            if name.shown then count = count + 1 end
+        end
+        return count
+    end
+    equal(shownNames(), 0, "no name above the bar")
+    local bars = trackedRows(state)
+    same(bars[2].points, {{"TOPLEFT", 10, -(32 + 18)}})
+    equal(bars[1].height, 16)
+    equal(bars[1].children[3].text, "Swords")
+    equal(bars[1].children[3]:IsShown(), true)
+    state.wsk.SetCompact(false)
+    equal(shownNames(), 2)
+    equal(trackedRows(state)[1].children[3]:IsShown(), false)
+    equal(trackedRows(state)[1].height, 14)
+end)
+test("the size slider scales the box and keeps its edge on screen", function()
+    local state = fixture({db = {tracked = {43}, position = {point = "TOP", relativePoint = "BOTTOMLEFT", x = 300, y = 600}}})
+    local slider = state.settings.scale
+    equal(slider.label.text, "Size: 100%")
+    checkTick(slider, 0.6, 1.5, 1, "Size")
+    state.fire(slider, "OnValueChanged", 0.75)
+    near(state.tracker.scale, 0.75)
+    near(state.wsk.db.position.x * 0.75, 300)
+    near(state.wsk.db.position.y * 0.75, 600)
+    equal(slider.label.text, "Size: 75%")
+    for _, case in ipairs({{9, 1.5}, {0, 0.6}, {"big", 1}, {0 / 0, 1}}) do
+        near(fixture({db = {scale = case[1]}}).wsk.db.scale, case[2])
+    end
+end)
+test("bar colors come from the color picker, and Cancel restores them", function()
+    local state = fixture({db = {tracked = {44}}})
+    local picker = state.env.ColorPickerFrame
+    state.fire(state.settings.colors.low, "OnClick")
+    same({picker.info.r, picker.info.g, picker.info.b}, RED, "opens with the current color")
+    picker.r, picker.g, picker.b = 0.1, 0.2, 0.9
+    picker.info.swatchFunc()
+    same(rowsFor(state)[1].color, {0.1, 0.2, 0.9}, "at once")
+    same(state.settings.colors.low.color.color, {0.1, 0.2, 0.9})
+    picker.info.cancelFunc()
+    same(rowsFor(state)[1].color, RED)
+    state.wsk.SetColor("low", 0, 0, 1)
+    state.fire(state.settings.resetColors, "OnClick")
+    same(state.wsk.db.colors.low, RED)
+    same(state.wsk.COLORS.low, RED, "the defaults are never changed")
+end)
+test("damaged colors are repaired, and without a color picker the swatches are off", function()
+    local state = fixture({colorPicker = false, db = {colors = {low = {2, -1, 0.5}, near = {1, "x", 0}, capped = 7}}})
+    same(state.wsk.db.colors, {low = {1, 0, 0.5}, near = YELLOW, capped = GREEN})
+    equal(state.settings.colors.low.enabled, false)
+end)
+test("the Defaults button restores size, rows, and colors, and keeps the fold", function()
+    local state = fixture({db = {scale = 0.8, compact = true, growUp = true, folded = true, colors = {low = {0, 0, 1}}}})
+    state.settings.OnDefault()
+    local db = state.wsk.db
+    same({db.scale, db.compact, db.growUp, db.folded}, {1, false, false, true})
+    same(db.colors.low, RED)
+end)
+test("the data bar shows the skill that went up last, else the first below its cap", function()
+    local state = fixture({broker = true, db = {tracked = {173, 44, 333}}})
+    equal(state.dataBarName, "WeaponSkillsForever")
+    equal(state.dataBar.type, "data source")
+    equal(state.dataBar.text, "Axes 120 / 300", "Daggers are capped")
+    for _, info in ipairs(state.skills) do
+        if info.skillID == 333 then info.rank = 73 end
+    end
+    state.emit("SKILL_LINES_CHANGED")
+    equal(state.dataBar.text, "Enchanting 73 / 75", "also when the box shows weapons")
+    state.wsk.SetTracked(333, false)
+    equal(state.dataBar.text, "Axes 120 / 300")
+    state.wsk.SetTracked(44, false)
+    equal(state.dataBar.text, "Daggers 300 / 300")
+    state.wsk.SetTracked(173, false)
+    equal(state.dataBar.text, "No skills tracked")
+end)
+test("the data bar's tooltip lists every tracked skill; clicks hide the box and open settings", function()
+    local state = fixture({broker = true, db = {tracked = {43, 333}}})
+    local tooltip = state.env.GameTooltip
+    state.dataBar.OnTooltipShow(tooltip)
+    same(tooltip.doubles[1], {"Swords", "297 |cff20ff20(+5)|r / 300", 1, 1, 1, 0.9, 0.75, 0.1})
+    equal(tooltip.doubles[2][1], "Enchanting")
+    state.dataBar.OnClick(nil, "LeftButton")
+    equal(state.tracker:IsShown(), false)
+    state.dataBar.OnClick(nil, "LeftButton")
+    equal(state.tracker:IsShown(), true)
+    same(state.messages, {}, "quiet")
+    state.dataBar.OnClick(nil, "RightButton")
+    equal(#state.settingsOpened, 1)
+end)
+test("without LibDataBroker there is no data bar entry and no error", function()
+    equal(fixture({broker = "missing"}).dataBar, nil)
+    equal(fixture().dataBar, nil)
+end)
+
 -- Dyre's Toolkit profile (the real engine) ------------------------------------------
 
 local ME, OTHER = "Dyre - Forever", "Alt - Forever"
 local DEFAULT_DB = {tracked = {}, shown = true, locked = false, view = "weapons",
-    backgroundAlpha = 0.5, contentAlpha = 0.9, boxWidth = 220}
+    backgroundAlpha = 0.5, contentAlpha = 0.9, boxWidth = 220,
+        scale = 1, compact = false, folded = false, growUp = false,
+        colors = {low = {0.8, 0.1, 0.1}, near = {0.9, 0.75, 0.1}, capped = {0.15, 0.7, 0.2}}}
 
 local function otherCharacter(settings)
     return {profiles = {[OTHER] = {class = "Mage", seen = 1, parts = {WeaponSkillsForever = settings},
@@ -1714,9 +1913,11 @@ test("Defaults resets every setting live and keeps locked", function()
     equal(ok, true)
     same(reload, {}, "no reload")
     same(state.wsk.db, {tracked = {}, shown = true, locked = true, view = "weapons",
-        backgroundAlpha = 0.5, contentAlpha = 0.9, boxWidth = 220})
+        backgroundAlpha = 0.5, contentAlpha = 0.9, boxWidth = 220,
+        scale = 1, compact = false, folded = false, growUp = false,
+        colors = {low = {0.8, 0.1, 0.1}, near = {0.9, 0.75, 0.1}, capped = {0.15, 0.7, 0.2}}})
     equal(state.tracker:IsShown(), true)
-    same(state.tracker.points[#state.tracker.points], {"RIGHT", state.env.UIParent, "RIGHT", -60, 120})
+    same(state.tracker.points[#state.tracker.points], {"TOPRIGHT", state.env.UIParent, "RIGHT", -60, 200})
 end)
 test("a copy from another character changes the settings live and keeps locked", function()
     local position = {point = "CENTER", relativePoint = "BOTTOMLEFT", x = 320, y = 256}
@@ -1733,7 +1934,8 @@ test("a copy from another character changes the settings live and keeps locked",
     equal(db.view, "other")
     equal(db.locked, true, "locked is not copied")
     near(state.tracker.backdropColor[4], 0.2)
-    same(state.tracker.points[#state.tracker.points], {"CENTER", state.env.UIParent, "BOTTOMLEFT", 320, 256})
+    same(state.tracker.points[#state.tracker.points], {"TOP", state.env.UIParent, "BOTTOMLEFT", 320,
+        256 + state.tracker.height / 2})
     local rows = rowsFor(state)
     equal(#rows, 2, "Enchanting and Fishing in the other view")
     near(trackedRows(state)[1].alpha, 0.6)
@@ -1743,19 +1945,23 @@ test("Copy layout from moves the box and sets its width, and leaves the rest", f
     local position = {point = "CENTER", relativePoint = "BOTTOMLEFT", x = 320, y = 256}
     local state = fixture({toolkit = true, profiles = true, db = {tracked = {43}, backgroundAlpha = 0.3},
         toolkitDB = otherCharacter({tracked = {333}, view = "other", backgroundAlpha = 0.2,
-            boxWidth = 300, position = position})})
+            boxWidth = 300, scale = 0.8, compact = true, position = position})})
     if type(state.profile.CopyLayoutFrom) ~= "function" then
         return -- the toolkit copy in tests/toolkit predates 2.26.0
     end
     local ok, reload = state.profile:CopyLayoutFrom(OTHER)
     equal(ok, true)
     same(reload, {}, "applied live, no reload")
-    same(state.wsk.db.position, position, "the box's place is copied")
+    same(state.wsk.db.position, {point = "TOP", relativePoint = "BOTTOMLEFT", x = 320, y = 256 + state.tracker.height / 2},
+        "the box's place is copied")
     equal(state.wsk.db.boxWidth, 300, "the box's width is copied")
+    near(state.wsk.db.scale, 0.8, "and its size")
+    equal(state.wsk.db.compact, true)
     same(state.wsk.db.tracked, {43}, "the skills stay")
     equal(state.wsk.db.view, "weapons", "the view stays")
     near(state.wsk.db.backgroundAlpha, 0.3, "opacity stays")
-    same(state.tracker.points[#state.tracker.points], {"CENTER", state.env.UIParent, "BOTTOMLEFT", 320, 256})
+    same(state.tracker.points[#state.tracker.points], {"TOP", state.env.UIParent, "BOTTOMLEFT", 320,
+        256 + state.tracker.height / 2})
 end)
 test("a copied profile can hide the box live", function()
     local state = fixture({toolkit = true, profiles = true,
@@ -1961,7 +2167,7 @@ test("the setup panel and settings page open while values are secret", function(
     state.secret = ALL_SECRET
     state.wsk.ToggleConfig()
     state.settings.OnRefresh()
-    contains(state.config.count.text, "Weapons 1 of 6")
+    contains(state.config.count.text, "Weapons 1 of 15")
 end)
 
 -- Dyre's Toolkit -------------------------------------------------------------
@@ -2022,13 +2228,15 @@ test("with Dyre's Toolkit, the toolkit drags, snaps, and saves the box", functio
     equal(state.tracker.moving, true)
     state.fire(state.tracker, "OnDragStop")
     equal(state.tracker.moving, false)
-    same(state.wsk.db.position, {point = "CENTER", relativePoint = "BOTTOMLEFT", x = 320, y = 256})
+    same(state.wsk.db.position, {point = "TOP", relativePoint = "BOTTOMLEFT", x = 320, y = 256 + state.tracker.height / 2},
+        "the toolkit's center becomes the top edge")
     same(state.toolkit.calls, {"BeginDrag", "EndDrag", "Unlock", "SetLocked", "BeginDrag", "EndDrag"})
 end)
 test("a position the toolkit saved is applied at login", function()
     local state = fixture({toolkit = true,
         db = {position = {point = "CENTER", relativePoint = "BOTTOMLEFT", x = 320, y = 256}}})
-    same(state.tracker.points[#state.tracker.points], {"CENTER", state.env.UIParent, "BOTTOMLEFT", 320, 256})
+    same(state.tracker.points[#state.tracker.points], {"TOP", state.env.UIParent, "BOTTOMLEFT", 320,
+        256 + state.tracker.height / 2})
 end)
 test("with Dyre's Toolkit, /wsk lock and unlock lock every Dyre's AddOn quietly", function()
     local state = fixture({toolkit = true})
