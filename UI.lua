@@ -67,6 +67,8 @@ local GOLD = {1, 0.82, 0}
 local BROWN = {0.28, 0.16, 0.07}
 local CONFIG_ALPHA = 0.95
 local BAR_BACKGROUND = {0, 0, 0, 0.5}
+-- White: it shows on all three bar colors.
+local GOAL_LINE_COLOR, GOAL_LINE_WIDTH = {1, 1, 1, 1}, 2
 local BONUS_COLOR = "|cff20ff20"
 -- Rounded tooltip border tinted gold; both textures are built into the client.
 local BACKDROP = {
@@ -179,6 +181,38 @@ local function InnerWidth()
     return WSK.db.boxWidth - 2 * PAD
 end
 
+-- The line on the bar at the goal, when that is below the cap. Placed again
+-- when the bar's width changes; no polling.
+local function PlaceGoalLine(row)
+    local goal, level
+    if row.skill then
+        goal, level = WSK.SkillGoal(row.skill)
+    end
+    row.goalLine:SetShown(level ~= nil)
+    if level then
+        row.goalLine:SetHeight(row.bar:GetHeight())
+        row.goalLine:ClearAllPoints()
+        row.goalLine:SetPoint("CENTER", row.bar, "LEFT", row.bar:GetWidth() * goal / row.skill.maxRank, 0)
+    end
+end
+
+-- Pointing at a bar with a goal line tells both numbers.
+local function ShowGoalTooltip(row)
+    local skill = row.skill
+    if not skill then
+        return
+    end
+    local goal, level = WSK.SkillGoal(skill)
+    if not level then
+        return
+    end
+    GameTooltip:SetOwner(row.bar, "ANCHOR_LEFT")
+    GameTooltip:SetText(skill.name)
+    GameTooltip:AddLine(string.format("Goal at level %d: %d", level, goal), 1, 1, 1)
+    GameTooltip:AddLine(string.format("Your training goes up to %d.", skill.maxRank), 1, 1, 1)
+    GameTooltip:Show()
+end
+
 local function NewRow()
     local row = {}
     row.name = tracker:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
@@ -200,9 +234,21 @@ local function NewRow()
     row.barName:SetWordWrap(false)
     row.text = row.bar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     row.text:SetWordWrap(false)
+    -- Over the fill, under the text.
+    row.goalLine = row.bar:CreateTexture(nil, "ARTWORK", nil, 1)
+    row.goalLine:SetColorTexture(unpack(GOAL_LINE_COLOR))
+    row.goalLine:SetWidth(GOAL_LINE_WIDTH)
+    row.goalLine:Hide()
+    row.bar:SetScript("OnSizeChanged", function() PlaceGoalLine(row) end)
     -- The bar's alpha also covers its fill, background, and text.
     row.name:SetAlpha(WSK.db.contentAlpha)
     row.bar:SetAlpha(WSK.db.contentAlpha)
+    row.bar:SetScript("OnEnter", function() ShowGoalTooltip(row) end)
+    row.bar:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    -- Hover only: a click or drag on the bar still reaches the box. After the
+    -- scripts, because setting them turns the mouse on.
+    row.bar:SetMouseClickEnabled(false)
+    row.bar:SetMouseMotionEnabled(true)
     return row
 end
 
@@ -260,9 +306,11 @@ end
 local function FillRow(row, skill)
     row.name:SetText(skill.name)
     row.barName:SetText(skill.name)
+    row.skill = skill
     row.bar:SetMinMaxValues(0, skill.maxRank)
     row.bar:SetValue(math.min(skill.rank, skill.maxRank))
-    row.bar:SetStatusBarColor(unpack(WSK.db.colors[WSK.SkillStatus(skill.rank, skill.maxRank)]))
+    row.bar:SetStatusBarColor(unpack(WSK.db.colors[WSK.GoalStatus(skill)]))
+    PlaceGoalLine(row)
     row.text:SetText(BarText(skill))
 end
 
@@ -331,7 +379,7 @@ end
 local function ShowDataBarTooltip(tooltip)
     tooltip:AddLine(TITLE)
     for _, skill in ipairs(WSK.OrderSkills(WSK.GetTracked())) do
-        local color = WSK.db.colors[WSK.SkillStatus(skill.rank, skill.maxRank)]
+        local color = WSK.db.colors[WSK.GoalStatus(skill)]
         tooltip:AddDoubleLine(skill.name, BarText(skill), 1, 1, 1, color[1], color[2], color[3])
     end
     tooltip:AddLine(WSK.db.shown and "Left-click: hide the skill box" or "Left-click: show the skill box", 1, 1, 1)
@@ -830,6 +878,7 @@ end
 local function UpdateLookControls()
     settings.compact:SetChecked(WSK.db.compact)
     settings.growUp:SetChecked(WSK.db.growUp)
+    settings.levelGoal:SetChecked(WSK.db.levelGoal)
     for key, swatch in pairs(settings.colors) do
         swatch.color:SetColorTexture(unpack(WSK.db.colors[key]))
     end
@@ -993,15 +1042,21 @@ local function CreateSettings()
             WSK.HideTracker(true)
         end
     end)
+    settings.levelGoal = SettingsCheck(settings, left, -104, "Trade skill goal: your level x5")
+    settings.levelGoal:SetScript("OnClick", function(self)
+        WSK.SetLevelGoal(self:GetChecked() and true or false)
+    end)
+    SetTooltip(settings.levelGoal, "Trade skill goal: your level x5",
+        "Profession bars get a line at your level x5 and turn green when you reach it.")
     -- With Dyre's Toolkit, its "Unlock frames" switch locks every Dyre's
     -- AddOn, so this page has no lock checkbox and the reset button moves up.
-    local resetTop = -112
+    local resetTop = -136
     if not WSK.toolkit then
-        settings.locked = SettingsCheck(settings, left, -108, LOCK_LABEL)
+        settings.locked = SettingsCheck(settings, left, -128, LOCK_LABEL)
         settings.locked:SetScript("OnClick", function(self)
             WSK.SetLocked(self:GetChecked() and true or false)
         end)
-        resetTop = -140
+        resetTop = -156
     end
     settings.reset = CreateFrame("Button", nil, settings, BUTTON_TEMPLATE)
     settings.reset:SetSize(140, 22)

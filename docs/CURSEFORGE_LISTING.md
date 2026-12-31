@@ -37,6 +37,7 @@ I got tired of opening the Character window every few pulls to see if my staff s
 ### What you get
 - **A bar for each skill you track.** Each bar runs from 0 to the skill's current cap, fills up to your rank, and shows the numbers.
 - **Cap colors.** A bar is red when it has more than 5 points to go, yellow when it's within 5, and green when it's capped.
+- **Profession goals.** Profession bars have a line at your level x5, so you can see if your crafting is keeping up with you. The bar turns yellow within 5 points of the line and green once you reach it. You can turn it off in `/wsk`.
 - **Weapons and professions in one box.** Track up to 15 weapon skills and 15 other skills, like professions, First Aid, Cooking, or Fishing. Click the sword or book icon on the box to switch between them.
 - **Skill picker.** Click the gear on the box, or type `/wsk config`, and tick the skills you want. The groups match the Skills tab, and the plus and minus buttons on the headers work the same way.
 - **Racial bonuses.** A bonus shows in green, for example `297 (+5) / 300`. It doesn't count toward the cap, so a bar turns green only when your own rank can't go any higher, just like on Blizzard's Skills tab.

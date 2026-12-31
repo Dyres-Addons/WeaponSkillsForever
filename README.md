@@ -65,7 +65,9 @@ last values seen this session, or a note until the group is opened once.
   "..." at the box's edge. **Size** scales the whole box (60% to 150%).
   **Compact rows** puts the name and value inside the bar. **Grow upward**
   keeps the box's bottom edge in place when its height changes, instead of its
-  top edge. **Bar colors** sets the low, near cap, and capped colors. Layout
+  top edge. **Bar colors** sets the low, near cap, and capped colors.
+  **Trade skill goal: your level x5** (on by default) draws a line on profession
+  bars at your level times 5 and colors them by it. Layout
   (horizontal) and theme options are shown there as previews and are not yet
   available.
 

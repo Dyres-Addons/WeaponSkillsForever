@@ -4,6 +4,11 @@ Player-facing changes for each Weapon Skills Forever release, newest first. The
 release builder copies the section for the TOC version into the GitHub release
 notes and the CurseForge changelog, and fails if that section is missing.
 
+## 1.7.0
+### Features
+
+- Profession bars now have a line at your level x5, so you can see if your crafting is keeping up. At level 37 the line is at 185. The bar still runs as high as your training goes. It's green once you reach the line, yellow within 5 points of it, and red below that. This also covers Cooking, First Aid, and Fishing. Point at a bar to see your goal. Don't want it? Turn off **Trade skill goal: your level x5** in `/wsk`.
+
 ## 1.6.0
 ### Features
 

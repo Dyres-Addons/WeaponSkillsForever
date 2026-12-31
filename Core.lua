@@ -57,6 +57,7 @@ end
 local REQUIRED_NAMESPACE = {
     "ParseCommand", "HandleCommand", "CheckCapabilities", "GetSkill",
     "ListTrackableSkills", "ListSetupEntries", "ExpandHeader", "CollapseHeader", "SkillStatus",
+    "SkillGoal", "GoalStatus", "SetReachedLevel",
     "SkillType", "OrderSkills", "IsSecret", "Describe", "CountSkillLines", "ReadSkillLine", "IsUnlearned",
     "IsSkillID", "SkillSource", "RawSkillLine",
     "InitializeUI", "RefreshUI", "OpenSettings", "ApplyLocked", "SetLocked", "ApplyProfile",
@@ -151,6 +152,7 @@ function WSK.SanitizeDB(db)
     db.compact = db.compact == true
     db.folded = db.folded == true
     db.growUp = db.growUp == true
+    db.levelGoal = db.levelGoal ~= false
     db.colors = SanitizeColors(db.colors)
     return db
 end
@@ -201,6 +203,13 @@ function WSK.SetFolded(enabled)
     WSK.RefreshUI()
 end
 
+-- Trade skill bars show a line at the level times 5 and take their color from
+-- it (Skills.lua's SkillGoal), or from the highest rank the training allows.
+function WSK.SetLevelGoal(enabled)
+    WSK.db.levelGoal = enabled == true
+    WSK.RefreshUI()
+end
+
 function WSK.SetColor(key, red, green, blue)
     WSK.db.colors[key] = SanitizeColor({red, green, blue}, WSK.COLORS[key])
     WSK.RefreshUI()
@@ -242,6 +251,7 @@ function WSK.ResetAppearance()
     end
     WSK.db.boxWidth = WSK.BOX_WIDTH.default
     WSK.db.compact = false
+    WSK.db.levelGoal = true
     WSK.SetGrowUp(false)
     WSK.db.colors = SanitizeColors(nil)
     WSK.SetBoxScale(WSK.BOX_SCALE.default)
@@ -452,6 +462,7 @@ local events = CreateFrame("Frame")
 events:RegisterEvent("ADDON_LOADED")
 events:RegisterEvent("PLAYER_LOGIN")
 events:RegisterEvent("SKILL_LINES_CHANGED")
+events:RegisterEvent("PLAYER_LEVEL_UP")
 events:SetScript("OnEvent", function(self, event, loadedName)
     if event == "ADDON_LOADED" then
         if loadedName == addonName then
@@ -495,6 +506,9 @@ events:SetScript("OnEvent", function(self, event, loadedName)
                 openSettings = WSK.OpenSettings})
         end
     elseif WSK.available then
+        if event == "PLAYER_LEVEL_UP" then
+            WSK.SetReachedLevel(loadedName)
+        end
         PruneUnlearned()
         WSK.RefreshUI()
     end

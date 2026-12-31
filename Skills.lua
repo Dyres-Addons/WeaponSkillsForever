@@ -520,6 +520,44 @@ function WSK.CollapseHeader(index)
     source.Collapse(index)
 end
 
+-- The rank a skill's color is judged by, and the player's level when that is
+-- below the cap (Dyre, 2026-12-30): for professions and secondary skills the
+-- level times 5, the rank that is typical for the level. The bar still runs to
+-- the cap, with a line at the goal. Weapon skills already have that cap. A
+-- skill at its cap has no goal: only a trainer can raise it. That also covers
+-- Riding, which the client lists always at its cap.
+WSK.RANKS_PER_LEVEL = 5
+-- UnitLevel can still give the old level during PLAYER_LEVEL_UP; Core.lua
+-- keeps the event's own.
+local reachedLevel = 0
+
+function WSK.SetReachedLevel(level)
+    if not WSK.IsSecret(level) and type(level) == "number" then
+        reachedLevel = level
+    end
+end
+
+function WSK.SkillGoal(skill)
+    if not WSK.db.levelGoal or WSK.SkillType(skill) == WSK.WEAPONS or skill.rank >= skill.maxRank then
+        return skill.maxRank
+    end
+    local level = type(UnitLevel) == "function" and UnitLevel("player") or nil
+    if WSK.IsSecret(level) or type(level) ~= "number" then
+        level = 0
+    end
+    level = math.max(level, reachedLevel)
+    local goal = level * WSK.RANKS_PER_LEVEL
+    if level < 1 or goal >= skill.maxRank then
+        return skill.maxRank
+    end
+    return goal, level
+end
+
+-- The status of a skill against its goal: "capped" at or past it.
+function WSK.GoalStatus(skill)
+    return WSK.SkillStatus(skill.rank, (WSK.SkillGoal(skill)))
+end
+
 -- "capped" at the cap, "near" within NEAR_CAP_RANKS of it, otherwise "low".
 -- The base rank is compared, because bonuses do not count toward the cap.
 function WSK.SkillStatus(rank, maxRank)

@@ -204,6 +204,16 @@ BugGrabber report from the client did.
       last, of either type. It fits between the edge and the icons at widths 200
       and 220, a long name is cut and its numbers are not, and dragging the bar
       drags the box.
+- [ ] A profession bar runs to the trained cap, with a white line at the level
+      times 5 when that is lower. Below the line it is red, within 5 yellow, at
+      or past it green. The line shows in normal, compact, and folded bars, and
+      moves with the box width.
+- [ ] Pointing at such a bar shows the goal and the training. Dragging the bar
+      still drags the box, on both clients.
+- [ ] **Trade skill goal: your level x5** switches the bars live, and its row
+      does not overlap the lock box or Reset position, with and without
+      Dyre's Toolkit.
+- [ ] A level-up moves the goal at once.
 - [ ] Compact rows show the name and value inside the bar, not overlapping.
 - [ ] The Size slider scales the box with its edge in place, with and without
       Dyre's Toolkit; the box still drags and snaps at 60% and 150%.

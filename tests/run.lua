@@ -190,6 +190,12 @@ local function fixture(options)
             state.emit("SKILL_LINES_CHANGED")
         end,
     }
+    state.level = options.level or 60
+    env.UnitLevel = function(unit)
+        equal(unit, "player")
+        if state.secretLevel then return secretValue() end
+        return state.level
+    end
     env.UnitDefenseSkill = function(unit)
         equal(unit, "player")
         if state.secretDefense then return secretValue(), secretValue() end
@@ -351,6 +357,8 @@ local function fixture(options)
         function object:SetHighlightTexture(path, mode) self.highlight = {path, mode} end
         function object:SetMovable(value) self.movable = value end
         function object:EnableMouse(value) self.mouse = value end
+        function object:SetMouseClickEnabled(value) self.mouseClicks = value end
+        function object:SetMouseMotionEnabled(value) self.mouseMotion = value end
         function object:RegisterForDrag(button) self.drag = button end
         function object:StartMoving() self.moving = true end
         function object:StopMovingOrSizing() self.moving = false end
@@ -771,7 +779,7 @@ test("missing saved settings start empty and shown", function()
     local state = fixture()
     same(state.wsk.db, {tracked = {}, shown = true, locked = false, view = "weapons",
         backgroundAlpha = 0.5, contentAlpha = 0.9, boxWidth = 220,
-        scale = 1, compact = false, folded = false, growUp = false,
+        scale = 1, compact = false, folded = false, growUp = false, levelGoal = true,
         colors = {low = {0.8, 0.1, 0.1}, near = {0.9, 0.75, 0.1}, capped = {0.15, 0.7, 0.2}}})
 end)
 test("saved settings keep at most thirty IDs and a valid view", function()
@@ -1304,7 +1312,7 @@ test("layout and theme choices are shown but disabled", function()
     equal(checks["Classic gold (more later)"].checked, true)
     same(state.wsk.db, {tracked = {}, shown = true, locked = false, view = "weapons",
         backgroundAlpha = 0.5, contentAlpha = 0.9, boxWidth = 220,
-        scale = 1, compact = false, folded = false, growUp = false,
+        scale = 1, compact = false, folded = false, growUp = false, levelGoal = true,
         colors = {low = {0.8, 0.1, 0.1}, near = {0.9, 0.75, 0.1}, capped = {0.15, 0.7, 0.2}}}, "nothing saved for layout or theme")
 end)
 
@@ -1915,12 +1923,118 @@ test("without LibDataBroker there is no data bar entry and no error", function()
     equal(fixture().dataBar, nil)
 end)
 
+-- Trade skill goal: the level times 5 ------------------------------------------------
+
+local function tradeSkills(rank, maxRank)
+    return {header(6, "Weapon Skills"), line(43, "Swords", 100, 185),
+        header(11, "Professions"), line(333, "Enchanting", rank, maxRank, {skillLineCategoryID = 11})}
+end
+local function goalBar(options)
+    options.db = options.db or {}
+    options.db.tracked, options.db.view = {43, 333}, options.db.view or "other"
+    local state = fixture(options)
+    return state, trackedRows(state)[1]
+end
+local function barText(state) return rowsFor(state)[1].text end
+-- The goal line's place on a 200 wide bar, or nil when hidden.
+local function lineX(state, bar)
+    for _, child in ipairs((bar or trackedRows(state)[1]).children) do
+        if child.width == 2 and child.kind == "Texture" then
+            return child.shown and child.points[1][4] or nil
+        end
+    end
+    error("no goal line")
+end
+
+test("a profession bar runs to the trained cap, with a line and color from the level times 5", function()
+    -- level, rank, trained to, goal line, color
+    for _, case in ipairs({{37, 120, 225, 185, "low"}, {37, 179, 225, 185, "low"}, {37, 180, 225, 185, "near"},
+        {37, 185, 225, 185, "capped"}, {37, 200, 225, 185, "capped"}, {37, 140, 150, nil, "low"},
+        {37, 150, 150, nil, "capped"}, {10, 75, 75, nil, "capped"}, {60, 250, 300, nil, "low"},
+        {29, 150, 225, 145, "capped"}, {29, 111, 150, 145, "low"}, {29, 46, 75, nil, "low"}}) do
+        local level, rank, cap, goal, color = case[1], case[2], case[3], case[4], case[5]
+        local state, row = goalBar({level = level, skills = tradeSkills(rank, cap)})
+        local label = "level " .. level .. " rank " .. rank
+        equal(barText(state), rank .. " / " .. cap, label)
+        equal(row.max, cap, label)
+        equal(row.value, rank, label)
+        equal(lineX(state), goal and 200 * goal / cap, label)
+        same(row.barColor, state.wsk.db.colors[color], label)
+    end
+end)
+
+test("weapon skills have no goal line", function()
+    local state = goalBar({level = 10, skills = tradeSkills(20, 75), db = {view = "weapons"}})
+    equal(barText(state), "100 / 185")
+    equal(lineX(state), nil)
+end)
+
+test("the goal switch turns the line and its color off, live, and is saved", function()
+    local state, row = goalBar({level = 37, skills = tradeSkills(200, 225)})
+    local check, colors = state.settings.levelGoal, state.wsk.db.colors
+    same(row.barColor, colors.capped)
+    check:SetChecked(false)
+    state.fire(check, "OnClick")
+    equal(lineX(state), nil)
+    same(row.barColor, colors.low)
+    equal(state.wsk.db.levelGoal, false)
+    state.settings.OnDefault()
+    equal(lineX(state), 200 * 185 / 225, "Defaults turns it on")
+    equal(check.checked, true)
+    local offState = goalBar({level = 37, skills = tradeSkills(120, 225), db = {levelGoal = false}})
+    equal(lineX(offState), nil)
+end)
+
+test("the folded box's bar has the line too, and it follows the bar's width", function()
+    local state = goalBar({level = 37, skills = tradeSkills(120, 225), db = {folded = true, tracked = {333}}})
+    local bar = state.tracker.foldRow.bar
+    state.wsk.SetTracked(43, false)
+    bar:SetWidth(150)
+    equal(lineX(state, bar), 150 * 185 / 225)
+end)
+
+test("a new level moves the goal at once, also while UnitLevel gives the old one", function()
+    local state, row = goalBar({level = 37, skills = tradeSkills(120, 225)})
+    state.emit("PLAYER_LEVEL_UP", 38)
+    equal(lineX(state), 200 * 190 / 225)
+end)
+
+test("a secret level shows no goal", function()
+    local state, row = goalBar({level = 37, skills = tradeSkills(120, 225)})
+    state.secretLevel = true
+    state.emit("SKILL_LINES_CHANGED")
+    equal(lineX(state), nil)
+    same(row.barColor, state.wsk.db.colors.low)
+end)
+
+test("the goal works on the classic skill source", function()
+    local state = fixture({legacy = true, level = 37, skills = tradeSkills(120, 225),
+        db = {tracked = {"Enchanting"}, view = "other"}})
+    equal(lineX(state), 200 * 185 / 225)
+end)
+
+test("pointing at a bar tells the goal and the training; clicks reach the box", function()
+    local state, row = goalBar({level = 37, skills = tradeSkills(120, 225)})
+    equal(row.mouseClicks, false)
+    equal(row.mouseMotion, true)
+    local lines = {}
+    state.env.GameTooltip = {SetOwner = function() end, Show = function() end, Hide = function() end,
+        SetText = function(_, text) lines[#lines + 1] = text end,
+        AddLine = function(_, text) lines[#lines + 1] = text end}
+    state.fire(row, "OnEnter")
+    same(lines, {"Enchanting", "Goal at level 37: 185", "Your training goes up to 225."})
+    state.wsk.SetLevelGoal(false)
+    lines = {}
+    state.fire(row, "OnEnter")
+    same(lines, {}, "no goal below the cap: no tooltip")
+end)
+
 -- Dyre's Toolkit profile (the real engine) ------------------------------------------
 
 local ME, OTHER = "Dyre - Forever", "Alt - Forever"
 local DEFAULT_DB = {tracked = {}, shown = true, locked = false, view = "weapons",
     backgroundAlpha = 0.5, contentAlpha = 0.9, boxWidth = 220,
-        scale = 1, compact = false, folded = false, growUp = false,
+        scale = 1, compact = false, folded = false, growUp = false, levelGoal = true,
         colors = {low = {0.8, 0.1, 0.1}, near = {0.9, 0.75, 0.1}, capped = {0.15, 0.7, 0.2}}}
 
 local function otherCharacter(settings)
@@ -1959,7 +2073,7 @@ test("Defaults resets every setting live and keeps locked", function()
     same(reload, {}, "no reload")
     same(state.wsk.db, {tracked = {}, shown = true, locked = true, view = "weapons",
         backgroundAlpha = 0.5, contentAlpha = 0.9, boxWidth = 220,
-        scale = 1, compact = false, folded = false, growUp = false,
+        scale = 1, compact = false, folded = false, growUp = false, levelGoal = true,
         colors = {low = {0.8, 0.1, 0.1}, near = {0.9, 0.75, 0.1}, capped = {0.15, 0.7, 0.2}}})
     equal(state.tracker:IsShown(), true)
     same(state.tracker.points[#state.tracker.points], {"TOPRIGHT", state.env.UIParent, "RIGHT", -60, 200})
@@ -2225,7 +2339,7 @@ test("without Dyre's Toolkit the box keeps its own lock, drag, and page", functi
     equal(state.settingsCategory.parent, nil, "top-level page")
     equal(state.settingsRegistered, state.settingsCategory)
     equal(settingsChecks(state)[LOCK], state.settings.locked, "the settings page has the lock")
-    same(state.settings.reset.points[1], {"TOPLEFT", 20, -140}, "reset below the lock")
+    same(state.settings.reset.points[1], {"TOPLEFT", 20, -156}, "reset below the lock")
     equal(state.config.lock ~= nil, true, "the gear panel has the lock")
     local label
     for _, child in ipairs(state.config.children) do
@@ -2308,7 +2422,7 @@ test("with Dyre's Toolkit, the settings page and gear panel have no lock checkbo
         equal(child.text == LOCK, false, "no lock label in the gear panel")
     end
     equal(settingsChecks(state)["Show the skill box"] ~= nil, true, "show stays")
-    same(state.settings.reset.points[1], {"TOPLEFT", 20, -112}, "reset moves up into the lock's place")
+    same(state.settings.reset.points[1], {"TOPLEFT", 20, -136}, "reset moves up into the lock's place")
     state.fire(state.settings.reset, "OnClick")
     contains(state.messages[1], "default position")
 end)

@@ -52,6 +52,15 @@ normally visible only on the Skills tab of the Character window.
 - Compact rows (`compact`): 18 px a row instead of 34, with the name and value
   inside the bar. Size (`scale`, 0.6 to 1.5, step 0.05): the whole box's
   scale; `SetBoxScale` divides the saved offsets, which are in scaled units.
+- Trade skill goal (`levelGoal`, on by default; Dyre, 2026-12-30: "defaulting
+  to setting the target for the typical level x5"; "The skill bar should extend
+  as far as I can train", "with a line to my level-based target"): bars of the
+  "other" type run to the cap, with a white line (`row.goalLine`) at the level
+  times 5. `WSK.GoalStatus` colors them by that goal: "capped" at or past it,
+  "near" within 5, "low" below. No line, and the color of the cap, when the
+  goal is not below the cap or the skill is at its cap (`WSK.SkillGoal`); that
+  covers Riding. Bars take hover only, for the tooltip with both numbers;
+  clicks and drags reach the box.
 - Bar colors (`colors.low`, `.near`, `.capped`): the game's color picker
   (`ColorPickerFrame:SetupColorPickerAndShow`, on both clients); without it
   the swatches are disabled. `WSK.COLORS` holds the defaults.
@@ -141,7 +150,8 @@ switching, no account table.
 - In the profile: `tracked` (skill IDs or, on the classic source, names; a
   skill the character lacks is pruned at the next `SKILL_LINES_CHANGED`),
   `shown`, `position` (the box's place), `view`, `backgroundAlpha`,
-  `contentAlpha`, `boxWidth`, `scale`, `compact`, `folded`, `growUp`, `colors`.
+  `contentAlpha`, `boxWidth`, `scale`, `compact`, `folded`, `growUp`,
+  `levelGoal`, `colors`.
 - Welcome messages (Dyre, 2026-11-23: "toggle off our welcome messages unless
   there is an error/problem", "A: one Toolkit switch"): Dyre's Toolkit
   2.14.0's "Welcome messages at login" (`DyresToolkit.ShowWelcome()`). When
@@ -281,7 +291,8 @@ alerts, account-wide profiles, or other features without agreement.
   or `WSK`. Only the gear panel is in `UISpecialFrames` (Escape closes it).
 - Centralize meaningful constants; avoid unexplained magic numbers.
 - Comment sparingly: non-obvious intent, API constraints, or tradeoffs.
-- Event-driven work only: update on `SKILL_LINES_CHANGED`; no polling or idle
+- Event-driven work only: update on `SKILL_LINES_CHANGED` and
+  `PLAYER_LEVEL_UP`; no polling or idle
   `OnUpdate` handlers.
 
 ## Safety and error reporting
